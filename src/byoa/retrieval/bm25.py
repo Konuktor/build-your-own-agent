@@ -53,7 +53,7 @@ class BM25Index:
 
     @classmethod
     def from_documents(cls, docs: dict[str, str], **kwargs: float) -> BM25Index:
-        index = cls(**kwargs)  # type: ignore[arg-type]
+        index = cls(**kwargs)
         index.add_documents(docs)
         return index
 
