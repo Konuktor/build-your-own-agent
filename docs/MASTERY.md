@@ -8,7 +8,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | Section                          | Audit | Implementation | Tests | Evals | Docs | E2E |
 |----------------------------------|-------|----------------|-------|-------|------|-----|
 | 00 LLM Fundamentals              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
-| 01 Tool Calling                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 01 Tool Calling                  | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 02 Agent Runtime                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 03 Context Engineering           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 04 Coding Agent                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -50,3 +50,12 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - pytest/ruff/mypy green after section.
 
 (appended per section below)
+
+### S01 Tool Calling — PASS
+- Added: ToolResult(kind) taxonomy (7 kinds), execute_result/execute_many
+  (ThreadPool, order-preserving, barrier-proven overlap), name validation
+  ([a-zA-Z0-9_-]{1,64}), annotations metadata, documented schema subset
+  (+maxLength/min-max/minItems/maxItems), loop integration for multi-call turns.
+- Evals: deferred to Section 15 framework (marked ⚠️ here; tool-sequence
+  grader arrives there).
+- Gate: pytest/ruff/mypy green; chapter step_04 runs concurrently+ordered.

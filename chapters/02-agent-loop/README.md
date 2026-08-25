@@ -1,79 +1,103 @@
-# Chapter 02 — The Agent Loop
+# Chapter 02 — The Agent Runtime
 
-**Goal:** build the engine that turns "a model with tools" into an agent that
-runs autonomously — and learn every way it can go wrong.
+**Goal:** build the engine that turns "a model with tools" into an agent
+that runs autonomously — with *observable* protection against every way a
+loop can go wrong.
 
 ---
 
 ## 1. What we are building
 
 ```text
-        ┌────────────────────────────────────────────┐
-        │                AgentLoop                   │
-        │                                            │
-task ──▶│  messages = [system] + history + [user]    │
-        │  ┌──────────────────────────────────────┐  │
-        │  │ while turn < max_turns:              │  │
-        │  │   resp = LLM(messages, tools)        │  │
-        │  │   if no tool_calls: return answer    │  │
-        │  │   for call in tool_calls:            │  │
-        │  │     result = registry.execute(call)  │  │
-        │  │     messages.append(tool result)     │  │
-        │  └──────────────────────────────────────┘  │
-        └────────────────────────────────────────────┘
+        ┌──────────────────────────────────────────────────┐
+        │                  AgentLoop                       │
+        │                                                  │
+task ──▶│  messages = [system] + history + [user]          │
+        │  ┌────────────────────────────────────────────┐  │
+        │  │ while turn <= max_turns:                   │  │
+        │  │   guard: cancelled? over time? tool cap?   │  │
+        │  │          error streak?                     │  │
+        │  │   resp = LLM(view(messages), tools)        │  │
+        │  │   if no tool_calls: return "completed"     │  │
+        │  │   execute batch (parallel, ordered)        │  │
+        │  │   guard: repetition detected?              │  │
+        │  └────────────────────────────────────────────┘  │
+        └──────────────────────────────────────────────────┘
 ```
 
-## 2. Why this concept exists
+## 2. Termination semantics — the contract
 
-Chapter 01 ran *one* round trip by hand. Autonomy is just `while`: keep
-feeding observations back until the model stops calling tools. But a naive
-`while True` is dangerous, so the loop carries four safety properties:
+A run ends when **any** of these fires; each is a distinct, observable
+`stop_reason`:
 
-1. **Max turns** — bounded cost; `stop_reason="max_turns"` tells you it hit.
-2. **Termination semantics** — an assistant message with *no* tool calls ends
-   the run. That's the contract.
-3. **Error containment** — tool failures are observations (`ERROR:`/`DENIED:`),
-   never exceptions that kill the loop.
-4. **Trace** — every request/call/result recorded so you can audit what
-   actually happened (see `result.trace.render()`).
+| stop_reason | trigger | default |
+|---|---|---|
+| `completed` | assistant replies with no tool calls | — |
+| `max_turns` | turn budget exhausted | 25 |
+| `max_tool_calls` | cumulative executions hit cap | off |
+| `time_budget` | wall clock exceeded (`RunLimits.wall_time_s`) | off |
+| `error_budget` | N *consecutive* failing tool calls | 4 (success resets) |
+| `repetition_detected` | same (tool, args, output) repeated N times in a row | window 4 |
+| `cancelled` | host-provided `should_cancel()` returned True | off |
 
-## 3. Implementation
+Naive loops only have `while True`. Every guard here exists because a real
+run hit that failure in production systems: runaway cost (tool cap), hung
+providers (wall clock), poisoned tools (error budget), model stuck in a
+rut (repetition), user closes app (cancel).
 
-- Hand-rolled loop: `step_01_loop_by_hand.py` (~40 lines).
-- Production version used everywhere else: `src/byoa/agent/loop.py`
-  (`AgentLoop` + `AgentResult` + `Trace`).
+**Keep detection dumb.** Repetition compares canonical JSON of args plus the
+exact output string — no clever similarity scoring to explain. When it trips,
+the trace shows the identical tuples side by side.
 
-## 4. Run
+## 3. Multi-call turns
+
+When one assistant message carries several tool calls, they may be executed
+concurrently via `ToolRegistry.execute_many` while observations return **in
+request order** (Chapter 01). If a `max_tool_calls` cap would be exceeded
+mid-batch, surplus calls are dropped and a `NOTICE:` observation tells the
+model why.
+
+## 4. Implementation map
+
+- Guards + budgets: `src/byoa/agent/limits.py`
+- The loop: `src/byoa/agent/loop.py`
+- Hand-rolled minimal loop for learning: `step_01_loop_by_hand.py`
+
+## 5. Run
 
 ```bash
 python chapters/02-agent-loop/step_01_loop_by_hand.py
 python chapters/02-agent-loop/step_02_use_agentloop.py
+python chapters/02-agent-loop/final.py                          # success case
 python chapters/02-agent-loop/final.py --failure-mode max_turns
 python chapters/02-agent-loop/final.py --failure-mode malformed_args
-python chapters/02-agent-loop/final.py                       # success case
+python chapters/02-agent-loop/final.py --failure-mode repetition     # NEW
+python chapters/02-agent-loop/final.py --failure-mode error_budget   # NEW
 ```
 
-## 5. Expected behavior
+Expected: repetition mode stops at `repetition_detected` after 4 identical
+(call, args, result) tuples; error_budget mode stops after 3 consecutive
+failing calls. Both leave complete traces.
 
-The success demo completes a two-tool task and prints its trace.
-Failure modes show bounded termination and self-correction instead of crashes.
+## 6. Failure modes → guards (summary)
 
-## 6. Failure modes
-
-| Mode | What happens | Guard |
+| Naive failure | Guard | Observable as |
 |---|---|---|
-| model loops forever calling tools | run hits `max_turns`, returns partial output | budget |
-| malformed arguments | validation error goes back to model; it retries | observation |
-| hallucinated tool name | `ERROR: unknown tool` lists valid names | registry |
-| tool raises unexpectedly | caught at boundary, returned as `ERROR:` | try/except |
+| infinite tool loop | max_turns / repetition window | stop_reason on result + trace event |
+| expensive burst | max_tool_calls | NOTICE observation + stop reason |
+| hung provider | wall_time_s (injected clock in tests) | time_budget |
+| broken tool spamming errors | consecutive-error budget | error_budget |
+| user quits mid-run | should_cancel hook | cancelled |
 
 ## 7. Exercises
 
-1. Set `max_turns=2` on a 3-turn task; inspect `AgentResult.stop_reason`.
-2. Add an event printer via `on_event=` and watch events stream live.
-3. Give the loop a tool that sleeps 5s; think about where timeouts belong
-   (hint: Chapter 04's shell policy).
+1. Add `max_model_calls` alongside `max_tool_calls`; write the test where
+   they differ.
+2. Make repetition detection ignore trailing whitespace in outputs; find the
+   false-positive it introduces.
+3. Wire `should_cancel` to a real `threading.Event` set from another thread;
+   confirm the run stops between turns, never mid-tool.
 
 ## Next
 
-Chapter 03 — what happens to `messages` when the task outgrows the window.
+Chapter 03 — what happens to `messages` when tasks outgrow the window.

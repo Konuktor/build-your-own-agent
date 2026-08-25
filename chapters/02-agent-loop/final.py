@@ -28,14 +28,31 @@ def build_agent(script: list[object], root: Path, max_turns: int) -> AgentLoop:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--failure-mode", choices=["max_turns", "malformed_args"])
+    parser.add_argument(
+        "--failure-mode",
+        choices=["max_turns", "malformed_args", "repetition", "error_budget"],
+    )
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "data.txt").write_text("answer=42\n")
 
-        if args.failure_mode == "max_turns":
+        if args.failure_mode == "repetition":
+            script = [scripted_tool_message(("read_file", {"path": "data.txt"})) for _ in range(8)]
+            from byoa.agent.limits import RunLimits
+
+            agent = build_agent(script, root, max_turns=20)
+            agent.limits = RunLimits(max_turns=20, repeat_window=4)
+            result = agent.run("Same call, same result, forever.")
+        elif args.failure_mode == "error_budget":
+            script = [scripted_tool_message(("missing_tool", {})) for _ in range(6)]
+            from byoa.agent.limits import RunLimits
+
+            agent = build_agent(script, root, max_turns=20)
+            agent.limits = RunLimits(max_turns=20, max_consecutive_tool_errors=3)
+            result = agent.run("Every tool fails.")
+        elif args.failure_mode == "max_turns":
             # Model never stops calling tools -> loop must stop itself.
             script = [scripted_tool_message(("read_file", {"path": "data.txt"})) for _ in range(5)]
             agent = build_agent(script, root, max_turns=3)
