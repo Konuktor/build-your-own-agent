@@ -13,7 +13,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 03 Context Engineering           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 04 Coding Agent                  | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 05 Planning + Verification       | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
-| 06 Memory                        | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 06 Memory                        | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 07 RAG                           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 08 Deep Research                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 09 Browser Agent                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -97,3 +97,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - Evals: gate metrics land in Section 15 framework.
 - Gate: pytest(242)/ruff/mypy green; repair-tracking test executes a real
   two-attempt flow with recorded failed gates.
+
+### S06 Memory — PASS
+- Added: namespaces, per-note provenance (source), TTL w/ lazy purge,
+  RememberOutcome transparent conflicts surfaced in tool output, labeled
+  recall ('[memory] ...') + compose_system_prompt() boundary (memory never
+  enters system slot), search_memory tool, measured hit@1 eval (4/4 lexical
+  fixture) + documented vocabulary-mismatch failure case.
+- E2E: step_04_conflicts_and_poisoning.py executed (conflict shows previous
+  value; TTL expiry; poison stays out of prompt).
+- Gate: pytest/ruff/mypy green.
