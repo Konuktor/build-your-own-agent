@@ -11,7 +11,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 01 Tool Calling                  | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 02 Agent Runtime                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 03 Context Engineering           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 04 Coding Agent                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 04 Coding Agent                  | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 05 Planning + Verification       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 06 Memory                        | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 07 RAG                           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -78,3 +78,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   sentinels; pins rescue ORBIT-7 but not unpinned French; relevance keeps all
   at 68 tokens.
 - E2E: run_context_eval.py + step_06_failure_gallery.py executed.
+
+### S04 Coding Agent — PASS
+- Added: symbol_search/repo_summary/vcs_snapshot tools; shell injection guard
+  (metacharacters outside quotes refused; quoted scope documented as NOT a
+  sandbox); CRLF-exact file IO (no silent newline normalization); 200k-char
+  edit guard; fixture projects (bugfix, config-bug, refactor) + deterministic
+  coding evals (scripts/run_coding_evals.py, 3/3 pass, zero tool errors).
+- Real bug found & fixed by the guard during development: our own scripted
+  task used 'cd X && ...' and was DENIED — switched to workspace cwd.
+- Gate: pytest(230)/ruff/mypy green; run_coding_evals.py executed.
