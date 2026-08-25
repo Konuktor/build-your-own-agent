@@ -1,0 +1,76 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "build-your-own-agent"
+version = "0.1.0"
+description = "Learn AI engineering by building coding agents, deep research, RAG and browser agents from scratch."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Build Your Own Agent contributors" }]
+keywords = ["ai", "agents", "llm", "education", "rag", "tool-calling", "tutorial"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+browser = ["playwright>=1.45"]
+dev = [
+    "pytest>=8.2",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "build>=1.2",
+]
+
+[project.scripts]
+byoa-chat = "byoa.cli.chat:main"
+byoa-agent = "byoa.cli.coding_agent:main"
+
+[project.urls]
+Homepage = "https://github.com/build-your-own-agent/build-your-own-agent"
+Documentation = "https://github.com/build-your-own-agent/build-your-own-agent/tree/main/docs"
+Changelog = "https://github.com/build-your-own-agent/build-your-own-agent/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/byoa"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "chapters", "examples", "docs", "README.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "examples", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+mypy_path = "src"
+explicit_package_bases = true
+no_implicit_optional = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "playwright.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning:byoa.*"]
