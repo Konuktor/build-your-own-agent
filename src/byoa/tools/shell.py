@@ -24,15 +24,38 @@ DEFAULT_MAX_OUTPUT_CHARS = 8_000
 
 @dataclass(frozen=True)
 class ShellPolicy:
-    """What the agent may run, for how long, and how much output it sees."""
+    """What the agent may run, for how long, and how much output it sees.
+
+    Security notes (honest boundaries):
+
+    - Pattern matching is on the command string. With ``reject_metacharacters``
+      enabled (default) shell operators outside quotes are refused, closing
+      the classic ``pytest; rm -rf /`` bypass.
+    - An allow-list is NOT a sandbox. Quoted content, interpreters, and
+      legitimate tools can still do damage inside their own scope. See
+      docs/architecture/security.md and Chapter 17 for real isolation.
+    """
 
     allowed_patterns: tuple[str, ...] = ()
     timeout_s: int = DEFAULT_TIMEOUT_S
     max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS
     extra_env: dict[str, str] = field(default_factory=dict)
+    reject_metacharacters: bool = True
 
-    def allows(self, command: str) -> bool:
-        return any(fnmatch.fnmatch(command.strip(), pattern) for pattern in self.allowed_patterns)
+    def allows(self, command: str) -> tuple[bool, str]:
+        """Return (allowed, reason). Reason explains refusals."""
+        stripped = command.strip()
+        if self.reject_metacharacters:
+            offending = _unquoted_metacharacters(stripped)
+            if offending:
+                return (
+                    False,
+                    f"shell metacharacter(s) {offending!r} outside quotes are "
+                    "rejected by policy (injection guard)",
+                )
+        if any(fnmatch.fnmatch(stripped, pattern) for pattern in self.allowed_patterns):
+            return True, ""
+        return False, "command does not match any allowed pattern"
 
     def child_env(self) -> dict[str, str]:
         env = {key: os.environ[key] for key in _SAFE_ENV_KEYS if key in os.environ}
@@ -40,12 +63,33 @@ class ShellPolicy:
         return env
 
 
+_METACHARS = set(";|&`$><\n\\")
+
+
+def _unquoted_metacharacters(command: str) -> str:
+    """Metacharacters appearing outside single/double quotes."""
+    found: list[str] = []
+    quote: str | None = None
+    for char in command:
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+        elif char in _METACHARS:
+            if char not in found:
+                found.append(char)
+    return "".join(found)
+
+
 def shell_tool(policy: ShellPolicy, *, cwd: str | None = None) -> Tool:
     def run(args: dict[str, Any]) -> str:
         command: str = args["command"].strip()
-        if not policy.allows(command):
+        allowed, reason = policy.allows(command)
+        if not allowed:
             return (
-                f"DENIED: command {command!r} is not in the allow-list. "
+                f"DENIED: command {command!r}: {reason}. "
                 f"Allowed patterns: {list(policy.allowed_patterns)}. "
                 "Ask the user to extend the policy if this command is required."
             )

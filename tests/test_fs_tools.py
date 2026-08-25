@@ -6,6 +6,12 @@ import pytest
 
 from byoa.tools import Workspace, file_tools
 from byoa.tools.base import ToolError
+from byoa.tools.fs import (
+    apply_edit_tool,
+    repo_summary_tool,
+    symbol_search_tool,
+    vcs_snapshot_tool,
+)
 
 
 @pytest.fixture()
@@ -121,3 +127,89 @@ class TestFileTools:
         registry.register_all(file_tools(ws))
         bad = registry.execute("read_file", {"wrong": True})
         assert bad.startswith("ERROR: invalid arguments")
+
+
+class TestEditHardening:
+    def test_crlf_file_requires_matching_old_string(self, ws: Workspace) -> None:
+        """CRLF files keep \r in content; a \n-only old_string won't match.
+        The error tells the model to re-read — never silently corrupts."""
+        from byoa.tools import ToolError as TE
+
+        target = ws.root / "win.txt"
+        target.write_bytes(b"line1\r\nline2\r\n")
+        tools = {t.name: t for t in file_tools(ws)}
+        with pytest.raises(TE, match="not found"):
+            self._run(tools, "apply_edit", {
+                "path": "win.txt", "old_string": "line1\n", "new_string": "one\n",
+            })
+
+    def test_crlf_edit_with_exact_match_preserves_newlines(self, ws: Workspace) -> None:
+        target = ws.root / "win2.txt"
+        target.write_bytes(b"alpha\r\nbeta\r\n")
+        registry_tools = {t.name: t for t in file_tools(ws)}
+        out = self._run(registry_tools, "apply_edit", {
+            "path": "win2.txt",
+            "old_string": "alpha\r\n",
+            "new_string": "ALPHA\r\n",
+        })
+        assert b"ALPHA\r\n" in target.read_bytes()
+        assert "+ALPHA" in out
+
+    def test_large_file_guard(self, tmp_path: Path) -> None:
+        big = tmp_path / "big.txt"
+        big.write_text("x" * 300_000)
+        small_ws = Workspace(tmp_path)
+        tool = apply_edit_tool(small_ws)
+        with pytest.raises(ToolError, match="too large to edit"):
+            tool.func({
+                "path": "big.txt", "old_string": "x", "new_string": "y",
+            })
+
+    def test_utf8_content_roundtrips(self, tools: dict[str, object], tmp_path: Path) -> None:
+        self._run(tools, "write_file", {"path": "u.md", "content": "# héllo → wörld\n"})
+        out = self._run(tools, "read_file", {"path": "u.md"})
+        assert "héllo → wörld" in out
+
+    def _run(self, tools: dict[str, object], name: str, args: dict[str, object]) -> str:
+        func = tools[name].func
+        return str(func(args))
+
+
+class TestRepoIntrospection:
+    def test_symbol_search_finds_python_defs(self, ws: Workspace) -> None:
+        (ws.root / "src" / "service.py").write_text(
+            "def deploy_service():\n    pass\n\nclass Cache:\n    pass\n"
+        )
+        tools = {t.name: t for t in file_tools(ws)}
+        tools["symbol_search"] = symbol_search_tool(ws)
+        out = self._run(tools, "symbol_search", {"query": "deploy"})
+        assert "src/service.py:1: def deploy_service" in out
+
+    def test_repo_summary_counts_files(self, ws: Workspace) -> None:
+        tools = {t.name: t for t in file_tools(ws)}
+        tools["repo_summary"] = repo_summary_tool(ws)
+        out = self._run(tools, "repo_summary", {})
+        assert ".py" in out and "src/" in out
+
+    def test_vcs_snapshot_reports_changes(self, ws: Workspace) -> None:
+        import subprocess
+
+        subprocess.run(["git", "init", "-q"], cwd=ws.root, check=True)
+        subprocess.run(["git", "-C", str(ws.root), "add", "."], check=True)
+        subprocess.run(
+            ["git", "-C", str(ws.root), "-c", "user.email=t@t", "-c", "user.name=t",
+             "commit", "-qm", "init"],
+            check=True,
+        )
+        (ws.root / "new.py").write_text("x = 1\n")
+        tool = vcs_snapshot_tool(ws)
+        out = str(tool.func({}))
+        assert "new.py" in out
+
+    def test_vcs_snapshot_softly_reports_non_repo(self, ws: Workspace) -> None:
+        tool = vcs_snapshot_tool(ws)
+        out = str(tool.func({}))
+        assert out == "not a git repository"
+
+    def _run(self, tools: dict[str, object], name: str, args: dict[str, object]) -> str:
+        return str(tools[name].func(args))

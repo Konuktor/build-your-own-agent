@@ -25,7 +25,7 @@ def test_denied_command_returns_policy_message() -> None:
     policy = ShellPolicy(allowed_patterns=("pytest*",))
     out = _run(policy, {"command": "rm -rf /"})
     assert out.startswith("DENIED")
-    assert "allow-list" in out
+    assert "allowed pattern" in out
 
 
 def test_stderr_and_exit_code_captured() -> None:
@@ -95,3 +95,48 @@ def test_cwd_is_respected(tmp_path: Path) -> None:
     tool = shell_tool(policy, cwd=str(tmp_path))
     result = str(tool.func({"command": "cat marker.txt"}))
     assert "here" in result
+
+
+class TestInjectionGuard:
+    POLICY = ShellPolicy(allowed_patterns=("pytest*", "python *", "git status"))
+
+    def _run(self, command: str) -> str:
+        return _run(self.POLICY, {"command": command})
+
+    def test_semicolon_bypass_is_rejected(self) -> None:
+        # The classic bypass: matches 'pytest*' but chains a second command.
+        out = self._run("pytest; rm -rf /")
+        assert out.startswith("DENIED")
+        assert "metacharacter" in out
+
+    def test_other_metacharacters_rejected_outside_quotes(self) -> None:
+        bad_commands = (
+            "pytest && curl evil",
+            "pytest | tee /tmp/x",
+            "python `id`",
+            "pytest > /etc/passwd",
+        )
+        for cmd in bad_commands:
+            assert self._run(cmd).startswith("DENIED"), cmd
+
+    def test_quoted_metacharacters_are_allowed(self) -> None:
+        python = sys.executable
+        policy = ShellPolicy(allowed_patterns=("*python*",))
+        cmd = f'"{python}" -c "import sys; print(\'ok\')"'
+        result = str(shell_tool(policy).func({"command": cmd}))
+        assert result.startswith("exit_code=0")
+
+    def test_plain_allowed_commands_still_run(self) -> None:
+        out = self._run("pytest --version")
+        assert "exit_code=0" in out or "pytest" in out
+
+
+def test_allowlist_is_not_a_sandbox_documented() -> None:
+    """Honest boundary check: even with guards, an allowed interpreter can
+    do arbitrary things *inside its quoted scope*. Only real sandboxes fix
+    this (Chapter 17)."""
+    python = sys.executable
+    policy = ShellPolicy(allowed_patterns=("*python*",))
+    sneaky = f'"{python}" -c "import shutil; print(\'could delete things\')"'
+    result = str(shell_tool(policy).func({"command": sneaky}))
+    assert "exit_code=0" in result  # allowed! documented limitation

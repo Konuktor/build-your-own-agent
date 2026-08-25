@@ -104,3 +104,58 @@ visible in the trace before the final summary.
 ## Next
 
 Chapter 05 — turn "run tests at the end" into explicit plan/verify gates.
+
+---
+
+## 8. Deepening: introspection, injection guard, editing guarantees
+
+### 8.1 Workflow (taught end-to-end with Chapter 05)
+
+```text
+UNDERSTAND → SEARCH → PLAN → EDIT → INSPECT DIFF → TEST → REPAIR → VERIFY
+   repo_summary, symbol_search, vcs_snapshot feed the first three stages
+```
+
+### 8.2 New read-only tools
+
+| Tool | Purpose | Failure behavior |
+|---|---|---|
+| `symbol_search` | def/class lookup by regex | "no symbols matching" |
+| `repo_summary` | counts + shallow tree | capped at 400 files |
+| `vcs_snapshot` | git status + diffstat | soft "not a git repository" |
+
+### 8.3 Shell allow-list ≠ sandbox — and now harder to bypass
+
+v0.1 matched raw strings, so `pytest; rm -rf /` matched pattern `pytest*`.
+`ShellPolicy.reject_metacharacters=True` (default) now refuses shell
+operators **outside quotes** (`; | & \` $ > < newline \`) and explains why.
+Quoted interpreter code still runs — an allowed `python -c "..."` remains
+arbitrary code *inside its quotes*. That is the honest boundary:
+
+> An allow-list is a policy gate. A sandbox is isolation. Chapter 17.
+
+Tests: `tests/test_shell_tool.py::TestInjectionGuard`.
+
+### 8.4 Editing guarantees
+
+- CRLF/LF round-trip exactly (`newline=""` IO; no silent normalization)
+- ambiguous matches refused unless `replace_all`
+- oversized targets (>200k chars) rejected with guidance to rewrite
+- every write/edit returns a unified diff preview
+
+### 8.5 Deterministic fixture tasks
+
+```bash
+python scripts/run_coding_evals.py
+```
+
+```text
+task                               ok  turns  errors  stop
+bug-fix-operator                  yes      4       0  completed
+config-bug-retries                yes      5       0  completed
+cross-file-rename                 yes      7       0  completed
+success rate: 100% (3 tasks)
+```
+
+Fixture projects live in `tests/fixtures/projects/` (bugfix, config-bug,
+refactor). Checkers assert final file state; the suite gates CI.

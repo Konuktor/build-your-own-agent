@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import difflib
 import os
+import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ IGNORED_DIRS = {
     ".pytest_cache",
 }
 DEFAULT_MAX_READ_CHARS = 40_000
+DEFAULT_MAX_EDIT_CHARS = 200_000
 DEFAULT_MAX_LIST_ENTRIES = 500
 
 
@@ -37,11 +40,13 @@ class Workspace:
         *,
         protected_files: tuple[str, ...] = (".env",),
         max_read_chars: int = DEFAULT_MAX_READ_CHARS,
+        max_edit_chars: int = DEFAULT_MAX_EDIT_CHARS,
     ) -> None:
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.protected_files = protected_files
         self.max_read_chars = max_read_chars
+        self.max_edit_chars = max_edit_chars
 
     def resolve(self, user_path: str | os.PathLike[str]) -> Path:
         """Resolve ``user_path`` inside the workspace or raise ToolError.
@@ -62,6 +67,22 @@ class Workspace:
             if protected in rel_parts or any(part == protected for part in resolved.parts):
                 raise ToolError(f"access to {protected!r} is denied by policy")
         return resolved
+
+
+def _read_text_exact(path: Path) -> str:
+    """Read keeping original line endings (no universal-newline translation).
+
+    Using plain ``read_text`` would silently normalize CRLF to LF, corrupting
+    Windows-authored files on save.
+    """
+    with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
+def _write_text_exact(path: Path, text: str) -> None:
+    """Write without newline translation so endings round-trip exactly."""
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
 
 
 def _walk(root: Path, max_depth: int) -> list[str]:
@@ -117,7 +138,7 @@ def read_file_tool(workspace: Workspace) -> Tool:
         target = workspace.resolve(args["path"])
         if not target.is_file():
             raise ToolError(f"no such file: {args['path']}")
-        text = target.read_text(encoding="utf-8", errors="replace")
+        text = _read_text_exact(target)
         limit = workspace.max_read_chars
         if len(text) > limit:
             head = text[: limit * 2 // 3]
@@ -154,9 +175,9 @@ def write_file_tool(workspace: Workspace) -> Tool:
         path_arg: str = args["path"]
         content: str = args["content"]
         target = workspace.resolve(path_arg)
-        old = target.read_text(encoding="utf-8") if target.exists() else ""
+        old = _read_text_exact(target) if target.exists() else ""
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        _write_text_exact(target, content)
         preview = _diff_preview(old, content, path_arg)
         return (
             f"wrote {path_arg} ({len(content.encode('utf-8'))} bytes)\n"
@@ -191,7 +212,13 @@ def apply_edit_tool(workspace: Workspace) -> Tool:
         target = workspace.resolve(path_arg)
         if not target.is_file():
             raise ToolError(f"no such file: {path_arg}")
-        text = target.read_text(encoding="utf-8")
+        text = _read_text_exact(target)
+        if len(text) > workspace.max_edit_chars:
+            raise ToolError(
+                f"{path_arg} is too large to edit "
+                f"({len(text)} > {workspace.max_edit_chars} chars); "
+                "rewrite it with write_file instead"
+            )
         count = text.count(old_string)
         if count == 0:
             raise ToolError("old_string not found in file; re-read the file and copy it exactly")
@@ -298,3 +325,119 @@ def file_tools(workspace: Workspace) -> list[Tool]:
         apply_edit_tool(workspace),
         grep_search_tool(workspace),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Repository introspection tools (lightweight by design — no index framework)
+# ---------------------------------------------------------------------------
+
+_SYMBOL_RE = re.compile(r"^(?:\s*)(def|class|function|interface|struct)\s+([A-Za-z_][\w]*)")
+_SYMBOL_SUFFIXES = (".py", ".js", ".ts", ".go", ".rs")
+
+
+def symbol_search_tool(workspace: Workspace) -> Tool:
+    """Find function/class-like definitions without a code indexer."""
+
+    def run(args: dict[str, Any]) -> str:
+        pattern: str = args["query"]
+        regex = re.compile(pattern, re.IGNORECASE)
+        hits: list[str] = []
+        for rel in _walk(workspace.root, max_depth=8):
+            if not rel.endswith(_SYMBOL_SUFFIXES):
+                continue
+            full = workspace.root / rel
+            try:
+                text = full.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            for line_number, line in enumerate(text.splitlines(), start=1):
+                match = _SYMBOL_RE.match(line)
+                if match and regex.search(match.group(2)):
+                    hits.append(f"{rel}:{line_number}: {match.group(1)} {match.group(2)}")
+                    if len(hits) >= 80:
+                        break
+            if len(hits) >= 80:
+                break
+        return "\n".join(hits) if hits else f"no symbols matching /{pattern}/"
+
+    return Tool(
+        name="symbol_search",
+        description=(
+            "Find definitions (def/class/...) whose name matches a regular "
+            "expression. Cheaper than grep for locating code entities."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+        func=run,
+    )
+
+
+def repo_summary_tool(workspace: Workspace) -> Tool:
+    def run(args: dict[str, Any]) -> str:
+        entries = _walk(workspace.root, max_depth=int(args.get("max_depth", 3)))
+        files = [e for e in entries if not e.endswith("/")]
+        total_lines = 0
+        by_suffix: dict[str, int] = {}
+        for rel in files[:400]:
+            full = workspace.root / rel
+            try:
+                lines = sum(1 for _ in full.open(encoding="utf-8", errors="ignore"))
+            except OSError:
+                continue
+            total_lines += lines
+            suffix = Path(rel).suffix or "(none)"
+            by_suffix[suffix] = by_suffix.get(suffix, 0) + 1
+        top = ", ".join(f"{k}:{v}" for k, v in sorted(by_suffix.items(), key=lambda kv: -kv[1])[:8])
+        return (
+            f"files: {len(files)}\nlines(total, first 400): {total_lines}\n"
+            f"by type: {top}\n\ntree:\n" + "\n".join(entries[:120])
+        )
+
+    return Tool(
+        name="repo_summary",
+        description="Overview of the repository: file count, sizes by type, shallow tree.",
+        parameters={
+            "type": "object",
+            "properties": {"max_depth": {"type": "integer"}},
+            "additionalProperties": False,
+        },
+        func=run,
+    )
+
+
+def vcs_snapshot_tool(workspace: Workspace) -> Tool:
+    """Read-only git status + diff stat. Fails softly outside a git repo."""
+
+    def run(args: dict[str, Any]) -> str:
+        if not (workspace.root / ".git").exists():
+            return "not a git repository"
+        try:
+            status = subprocess.run(
+                ["git", "-C", str(workspace.root), "status", "--porcelain=v1"],
+                capture_output=True, text=True, timeout=10,
+            )
+            diff = subprocess.run(
+                ["git", "-C", str(workspace.root), "diff", "--stat"],
+                capture_output=True, text=True, timeout=10,
+            )
+        except subprocess.TimeoutExpired:
+            raise ToolError("git timed out") from None
+        if status.returncode != 0:
+            return f"git failed: {status.stderr.strip()[:200]}"
+        changed = [line for line in status.stdout.splitlines() if line.strip()]
+        stat = diff.stdout.strip()[:1000]
+        suffix = f"\n\ndiffstat:\n{stat}" if stat else ""
+        body = "\n".join(changed[:40])
+        return f"changed ({len(changed)}):\n{body}" + suffix
+
+    return Tool(
+        name="vcs_snapshot",
+        description="Read-only git status (porcelain) plus diff --stat for the workspace.",
+        parameters={"type": "object", "properties": {}, "additionalProperties": False},
+        func=run,
+    )
+

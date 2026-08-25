@@ -82,8 +82,17 @@ class CodingAgent:
         )
 
     def _build_registry(self) -> ToolRegistry:
+        from byoa.tools.fs import (
+            repo_summary_tool,
+            symbol_search_tool,
+            vcs_snapshot_tool,
+        )
+
         registry = ToolRegistry()
         registry.register_all(file_tools(self.workspace))
+        registry.register(symbol_search_tool(self.workspace))
+        registry.register(repo_summary_tool(self.workspace))
+        registry.register(vcs_snapshot_tool(self.workspace))
         registry.register(shell_tool(self.shell_policy, cwd=str(self.workspace.root)))
         registry.register_all(todo_tools(self.todos))
         return registry
