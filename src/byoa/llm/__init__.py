@@ -1,7 +1,7 @@
 """Provider-independent LLM layer."""
 
 from .base import LLM, LLMError, serialize_messages
-from .fake import FakeLLM, RecordedRequest, scripted_tool_message
+from .fake import FakeLLM, RecordedRequest, ScriptItem, scripted_tool_message
 from .openai_compat import OpenAICompatLLM
 from .types import (
     LLMResponse,
@@ -17,6 +17,7 @@ from .types import (
 
 __all__ = [
     "FakeLLM",
+    "ScriptItem",
     "LLM",
     "LLMError",
     "LLMResponse",
