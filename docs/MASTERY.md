@@ -12,7 +12,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 02 Agent Runtime                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 03 Context Engineering           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 04 Coding Agent                  | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 05 Planning + Verification       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 05 Planning + Verification       | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 06 Memory                        | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 07 RAG                           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 08 Deep Research                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -88,3 +88,12 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - Real bug found & fixed by the guard during development: our own scripted
   task used 'cd X && ...' and was DENIED — switched to workspace cwd.
 - Gate: pytest(230)/ruff/mypy green; run_coding_evals.py executed.
+
+### S05 Planning + Verification — PASS
+- Added: PlanTask(id, description, depends_on) DAG w/ eager topological
+  validation (unknown deps + cycles raise), FileVerifier, mechanically-parsed
+  StructuredOutputVerifier, CallbackVerifier, AttemptRecord per repair round,
+  construction guard: self-check-only configs rejected (claim != verification).
+- Evals: gate metrics land in Section 15 framework.
+- Gate: pytest(242)/ruff/mypy green; repair-tracking test executes a real
+  two-attempt flow with recorded failed gates.
