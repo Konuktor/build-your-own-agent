@@ -127,19 +127,9 @@ Evidence:
 {evidence}
 """
 
-REPORT_PROMPT = """\
-Write a short research answer (2-4 sentences per paragraph, at most two \
-paragraphs) for the question, using only the claims provided. Cite sources \
-inline as [S1], [S2] matching each claim's evidence. Do not invent citations.
-
-Question: {question}
-
-Claims (with their sources):
-{claims}
-
-Sources:
-{sources}
-"""
+# Reports are RENDERED from validated claims rather than written freely by
+# the model. This closes the last fabrication path: even a lying model cannot
+# inject unsupported sentences into the final markdown.
 
 
 # ---------------------------------------------------------------- pipeline
@@ -276,7 +266,7 @@ class DeepResearchAgent:
         _ = trace  # reserved for future claim-level drops
         return claims
 
-    def write_report(
+    def render_report(
         self,
         question: str,
         sources: list[Source],
@@ -284,26 +274,40 @@ class DeepResearchAgent:
         evidence: list[Evidence],
         trace: ResearchTrace,
     ) -> str:
-        claims_listing = "\n".join(
-            f"- {c.statement} (evidence: {', '.join(c.evidence_ids)})" for c in claims
-        )
-        evidence_by_id = {e.evidence_id: e for e in evidence}
-        sources_listing = "\n".join(
-            f"[{s.source_id}] {s.title} ({s.url})" for s in sources
-        )
-        prompt = REPORT_PROMPT.format(
-            question=question, claims=claims_listing, sources=sources_listing
-        )
-        markdown = self.llm.complete([Message(role="user", content=prompt)]).message.text().strip()
+        """Deterministically build report markdown from validated claims.
 
-        # Citation firewall: strip references to unknown sources.
+        Citations are derived from each claim's own evidence, so they resolve
+        by construction; the citation firewall still scans the result.
+        """
+        evidence_by_id = {e.evidence_id: e for e in evidence}
+        lines = [f"## Answer: {question}", ""]
+        for claim in claims:
+            cited_sources = sorted(
+                {
+                    evidence_by_id[eid].source_id
+                    for eid in claim.evidence_ids
+                    if eid in evidence_by_id
+                }
+            )
+            citations = " ".join(f"[{sid}]" for sid in cited_sources)
+            lines.append(f"- {claim.statement} {citations}".rstrip())
+        lines.append("")
+        lines.append(self._sources_section(sources))
+        markdown = "\n".join(lines)
+
         valid_ids = {s.source_id for s in sources}
         invalid = sorted(find_citations(markdown) - valid_ids)
         for bad in invalid:
             markdown = markdown.replace(f"[{bad}]", "")
             trace.dropped_citations.append(bad)
-        _ = evidence_by_id
         return markdown
+
+    @staticmethod
+    def _sources_section(sources: list[Source]) -> str:
+        lines = ["## Sources"]
+        for s in sources:
+            lines.append(f"- [{s.source_id}] {s.title} — {s.url}")
+        return "\n".join(lines)
 
     # -- entry point --------------------------------------------------------
 
@@ -324,7 +328,7 @@ class DeepResearchAgent:
 
         markdown = ""
         if sufficient:
-            markdown = self.write_report(question, sources, claims, evidence, trace)
+            markdown = self.render_report(question, sources, claims, evidence, trace)
 
         used_evidence = {eid for c in claims for eid in c.evidence_ids}
         report = ResearchReport(

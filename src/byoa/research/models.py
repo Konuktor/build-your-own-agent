@@ -108,9 +108,14 @@ def find_citations(markdown: str) -> set[str]:
 
 
 def validate_citations(report: ResearchReport) -> list[str]:
-    """Return citations in the markdown that do NOT resolve to a source."""
+    """Return citations in the report *body* that do NOT resolve to a source.
+
+    The generated Sources section is excluded: every line there legitimately
+    starts with a [Sn] marker.
+    """
+    body = report.markdown.split("## Sources", 1)[0]
     source_ids = {s.source_id for s in report.sources}
-    return sorted(find_citations(report.markdown) - source_ids)
+    return sorted(find_citations(body) - source_ids)
 
 
 __all__ = [

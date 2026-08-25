@@ -8,6 +8,7 @@ from byoa.research import (
     FixtureFetcher,
     FixtureSearchProvider,
     ResearchReport,
+    find_citations,
 )
 from byoa.research.models import validate_provenance
 
@@ -65,7 +66,10 @@ class TestHappyPath:
         assert len(report.claims) == 2
         assert len(report.evidence) == 2
         assert all(e.source_id == "S1" for e in report.evidence)
-        assert "[S1]" in report.markdown
+        # Rendered report: claim sentences + citations derived from evidence.
+        assert "60 requests per minute" in report.markdown
+        assert "- [S1]" in report.markdown or " [S1]" in report.markdown
+        assert "## Sources" in report.markdown
 
         # The pipeline's own guarantees hold.
         from byoa.research import validate_citations
@@ -99,9 +103,8 @@ class TestFabricationResistance:
             ]
         ),
         json.dumps(
-            [{"statement": "Pro allows 600 rpm.", "evidence_ids": ["E1"]}]
-        ),  # only E1 survived validation
-        "Pro accounts receive 600 requests per minute [S1].",
+            [{"statement": "Pro tier allows 600 rpm.", "evidence_ids": ["E1"]}]
+        ),  # only E1 (the verbatim quote) survived validation
     ]
 
     def test_fabricated_quotes_are_dropped_not_reported(self) -> None:
@@ -116,16 +119,22 @@ class TestFabricationResistance:
         expected = ["Pro accounts receive 600 requests per minute."]
         assert [e.quote for e in report.evidence] == expected
 
-    def test_invalid_llm_citations_are_stripped(self) -> None:
-        script = list(self.script)
-        script[-1] = "Pro allows 600 rpm [S1] and also magic numbers [S7] [S9]."
-        agent, _llm = build_agent(script)  # type: ignore[arg-type]
-        report = agent.run("rate limits")
+    def test_model_lies_never_reach_rendered_report(self) -> None:
+        agent, _llm = build_agent(self.script)  # type: ignore[arg-type]
+        report = agent.run("What are the rate limits?")
 
-        assert "[S7]" not in report.markdown and "[S9]" not in report.markdown
-        assert "[S1]" in report.markdown
-        trace = report.trace  # type: ignore[attr-defined]
-        assert set(trace.dropped_citations) == {"S7", "S9"}
+        # The fabricated "unlimited" sentence exists only in the scripted
+        # model's head; the rendered report contains ONLY validated claims.
+        assert "unlimited" not in report.markdown.lower()
+        assert "600 rpm" in report.markdown or "600 requests per minute" in report.markdown
+
+    def test_citations_in_markdown_always_resolve(self) -> None:
+        agent, _llm = build_agent(self.script)  # type: ignore[arg-type]
+        report = agent.run("rate limits")
+        source_ids = {s.source_id for s in report.sources}
+        body = report.markdown.split("## Sources", 1)[0]
+        cited = find_citations(body)
+        assert cited and cited <= source_ids
 
 
 class TestInsufficientEvidence:
