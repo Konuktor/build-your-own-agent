@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from byoa.browser import BrowserAgent
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
@@ -21,7 +23,6 @@ def main() -> None:
     parser.add_argument("--engine", choices=["static", "playwright"], default="static")
     args = parser.parse_args()
 
-    from byoa.browser import BrowserAgent
     from byoa.llm import FakeLLM
 
     script = [
@@ -53,8 +54,6 @@ def main() -> None:
 
 
 def agent_for(llm: object, driver: object) -> BrowserAgent:
-    from byoa.browser import BrowserAgent
-
     return BrowserAgent(llm, driver, max_steps=8)  # type: ignore[arg-type]
 
 
