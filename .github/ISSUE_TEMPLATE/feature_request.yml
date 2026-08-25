@@ -1,0 +1,25 @@
+name: Feature request / chapter proposal
+description: Suggest an improvement or propose new teaching content.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or gap
+      description: What mechanism or concept is missing? Check ROADMAP.md first.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: How would it teach the mechanism from first principles? What would the runnable demo be?
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints acknowledged
+      options:
+        - label: This keeps runtime dependencies at zero (or justifies an exception)
+        - label: I can provide a deterministic offline demo/test for it

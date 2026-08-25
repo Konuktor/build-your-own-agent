@@ -27,10 +27,13 @@ NEW = OLD + "\n\n\ndef multiply(a: float, b: float) -> float:\n    return a * b"
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true", help="offline scripted run on a temp copy")
-    args = parser.parse_args()
-    if not args.demo:
-        parser.error("this offline demo requires --demo; see README for live usage")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        default=True,
+        help="offline scripted run on a temp copy of demo_repo (default)",
+    )
+    parser.parse_args()
 
     from byoa.agent.coding import CodingAgent, CodingAgentConfig
     from byoa.llm import FakeLLM, scripted_tool_message

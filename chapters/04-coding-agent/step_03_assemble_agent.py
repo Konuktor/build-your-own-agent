@@ -48,17 +48,29 @@ def demo_script(python: str) -> list[object]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        default=True,
+        help="offline scripted run (default when --task is absent)",
+    )
     parser.add_argument("--task", type=str, default=None)
     parser.add_argument("--workspace", type=Path, default=Path("examples/demo_repo"))
     args = parser.parse_args()
 
-    if not args.demo and not args.task:
-        parser.error("choose --demo or pass --task")
+    if not args.task:
+        args.demo = True
+
+    import shutil
+    import tempfile
+
+    # Always work on a throwaway copy: never mutate examples/demo_repo.
+    workspace = Path(tempfile.mkdtemp(prefix="byoa-ch04-step3-")) / "demo_repo"
+    shutil.copytree(args.workspace, workspace)
 
     import sys
 
-    config = CodingAgentConfig(workspace_root=args.workspace)
+    config = CodingAgentConfig(workspace_root=workspace)
     llm: LLM
     task: str
     if args.demo:

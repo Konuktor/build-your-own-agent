@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in the course or the package does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug. Reproductions beat descriptions.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include exact commands and output.
+      placeholder: Ran `python chapters/02-agent-loop/final.py`, got a traceback...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Python version
+      placeholder: "3.12.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: offline
+    attributes:
+      label: Does this reproduce without an API key (offline)?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true

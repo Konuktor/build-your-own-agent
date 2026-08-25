@@ -8,10 +8,34 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import sys
 
 from byoa.context import estimate_tokens
 from byoa.llm import LLM, FakeLLM, Message
+
+
+def _live_llm() -> LLM | None:
+    from byoa.config import load_settings
+
+    try:
+        settings = load_settings()
+        if settings.api_key == "unset":
+            return None
+    except Exception:
+        return None
+    from byoa.llm import OpenAICompatLLM
+
+    return OpenAICompatLLM(settings)
+
+
+def _pick_llm(scripted: bool) -> tuple[LLM, bool]:
+    """Return (llm, fell_back_to_scripted)."""
+    if not scripted:
+        live = _live_llm()
+        if live is not None:
+            return live, False
+        print("NOTE: BYOA_API_KEY/BYOOA_MODEL not configured; using scripted offline model.")
+        print("      Export provider variables for a real chat.\n")
+    return _scripted_llm(), True
 
 
 def _scripted_llm() -> LLM:
@@ -22,16 +46,6 @@ def _scripted_llm() -> LLM:
             "Roses are red, contexts are full,\nsend me the history, that is the rule.",
         ]
     )
-
-
-def _live_llm() -> LLM:
-    from byoa.llm import OpenAICompatLLM
-
-    try:
-        return OpenAICompatLLM()
-    except Exception as exc:
-        hint = "Run 'byoa-chat --scripted' for an offline demo."
-        sys.exit(f"Cannot start live provider: {exc}\n{hint}")
 
 
 def repl(llm: LLM) -> None:
@@ -65,7 +79,7 @@ def main() -> None:
     parser.add_argument("--scripted", action="store_true", help="offline scripted model (no key)")
     args = parser.parse_args()
 
-    llm = _scripted_llm() if args.scripted else _live_llm()
+    llm, _fell_back = _pick_llm(args.scripted)
     repl(llm)
 
 
