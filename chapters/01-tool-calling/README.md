@@ -83,3 +83,75 @@ the observed data.
 ## Next
 
 Chapter 02 — close the loop and make an autonomous agent.
+
+---
+
+## 8. Deepening: structured results and parallel calls
+
+### 8.1 The host pipeline, explicitly
+
+```text
+MODEL (untrusted request)
+  ↓ tool_call(name, args)
+PARSER      arguments may be malformed JSON → {"_unparsed": raw}
+VALIDATOR   our documented schema subset
+POLICY      registry decides what may run at all
+EXECUTOR    the Python function, exceptions contained
+TOOL RESULT classified ToolResult → observation string
+  ↓
+MODEL
+```
+
+### 8.2 Result model (`ToolResult`)
+
+| kind | meaning | example |
+|---|---|---|
+| `ok` | tool succeeded | file contents |
+| `validation_error` | args violated schema | missing required key |
+| `unknown_tool` | name not registered | hallucinated tool |
+| `permission_denied` | policy refused | command not allow-listed |
+| `timeout` | execution exceeded deadline | runaway shell |
+| `tool_error` | expected failure raised by handler | division by zero |
+| `host_error` | unexpected exception in host code | bug — still contained |
+
+`registry.execute()` keeps returning the observation string; use
+`execute_result()` when you need the classification (tests, metrics, UI).
+
+### 8.3 Validation subset (exactly what is enforced)
+
+```text
+object : properties, required, additionalProperties(false)
+string : enum, maxLength
+number/integer : minimum, maximum
+array : items, minItems, maxItems
+boolean, null
+```
+
+Anything else is ignored by validation. Do not assume more.
+
+### 8.4 Parallel calls
+
+Models may batch multiple tool calls per turn. `execute_many(calls)` runs
+them concurrently (ThreadPoolExecutor) while returning results **in input
+order** — observation i always maps to call i. Two rules:
+
+- Independence is a *host* judgment call; the model cannot be trusted to know.
+- Ordering is preserved so multi-call turns stay deterministic in tests.
+
+The barrier-based test (`tests/test_tool_parallel.py`) proves real overlap:
+three handlers must be running simultaneously or the test deadlocks.
+
+### 8.5 Security framing
+
+- Model-generated arguments are untrusted input: validated before execution.
+- Tool results are untrusted data: never interpreted as instructions (see
+  Chapter 07's injection section).
+- Registration validates names against `[a-zA-Z0-9_-]{1,64}` because
+  providers reject anything else at wire time.
+
+### 8.6 Run it
+
+```bash
+python chapters/01-tool-calling/step_04_parallel_and_results.py
+pytest tests/test_tool_system.py tests/test_tool_parallel.py tests/test_agent_loop.py
+```

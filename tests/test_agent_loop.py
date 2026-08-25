@@ -129,3 +129,33 @@ def test_context_manager_view_is_compacted_not_history() -> None:
     ]
     uncompacted = sum(estimate_tokens(m.content or "") for m in full_view)
     assert total < uncompacted
+
+
+def test_multiple_tool_calls_run_in_one_turn_with_ordered_observations() -> None:
+    import threading
+
+    registry = ToolRegistry(max_parallel_workers=2)
+    barrier = threading.Barrier(2, timeout=5)
+
+    def make(name: str, tag: str) -> None:
+        def run(_args: dict[str, object]) -> str:
+            barrier.wait()  # proves both ran concurrently within the turn
+            return tag
+
+        registry.register(make_tool(name, "", {"type": "object"}, run))
+
+    make("a", "A")
+    make("b", "B")
+
+    llm = FakeLLM(
+        [
+            scripted_tool_message(("a", {}), ("b", {})),  # two calls, one turn
+            "Both done.",
+        ]
+    )
+    agent = AgentLoop(llm, registry, system_prompt="", max_turns=4)
+    result = agent.run("do both")
+
+    tool_msgs = [m for m in result.messages if m.role == "tool"]
+    assert [m.content for m in tool_msgs] == ["A", "B"]  # order preserved
+    assert result.turns == 2

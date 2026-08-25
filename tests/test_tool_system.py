@@ -105,3 +105,96 @@ class TestRegistry:
         fn = schemas[0]["function"]
         assert fn["name"] == "calculator"
         assert fn["parameters"]["required"] == ["a", "b", "op"]
+
+
+class TestRegistrationRules:
+    def test_invalid_names_rejected(self) -> None:
+        registry = ToolRegistry()
+        for bad in ("", "has space", "x" * 65, "weird$"):
+            with pytest.raises(ValueError, match="invalid tool name"):
+                registry.register(make_tool(bad, "", {}, lambda a: ""))
+
+    def test_annotations_roundtrip_in_describe(self) -> None:
+        registry = ToolRegistry()
+        registry.register(
+            make_tool(
+                "reader",
+                "read-only tool",
+                {"type": "object"},
+                lambda a: "",
+                annotations={"read_only_hint": True},
+            )
+        )
+        described = registry.describe("reader")
+        assert described["annotations"] == {"read_only_hint": True}
+        # annotations are metadata, not part of the provider wire schema
+        assert "annotations" not in registry.schemas()[0]["function"]
+
+
+class TestStructuredResults:
+    def _registry(self) -> ToolRegistry:
+        registry = ToolRegistry()
+        schema = {
+            "type": "object",
+            "properties": {"n": {"type": "integer", "minimum": 0, "maximum": 10}},
+            "required": ["n"],
+            "additionalProperties": False,
+        }
+        registry.register(make_tool("bounded", "bounds demo", schema, lambda a: str(a)))
+        registry.register(make_tool("missing", "", {"type": "object"}, lambda a: ""))
+        return registry
+
+    def test_ok_kind(self) -> None:
+        result = self._registry().execute_result("bounded", {"n": 5})
+        assert result.ok and result.output == "{'n': 5}"
+
+    def test_validation_error_kind_with_bounds(self) -> None:
+        result = self._registry().execute_result("bounded", {"n": 99})
+        assert result.kind == "validation_error"
+        assert "maximum" in result.output
+
+    def test_unknown_tool_kind(self) -> None:
+        result = self._registry().execute_result("ghost", {})
+        assert result.kind == "unknown_tool"
+
+    def test_tool_error_kind(self) -> None:
+        from byoa.tools import ToolError
+
+        registry = ToolRegistry()
+        def fail(_args: dict[str, object]) -> str:
+            raise ToolError("expected")
+
+        registry.register(make_tool("fail", "", {"type": "object"}, fail))
+        result = registry.execute_result("fail", {})
+        assert result.kind == "tool_error" and not result.ok
+
+
+class TestDocumentedSubsetBounds:
+    def test_string_max_length(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"s": {"type": "string", "maxLength": 3}},
+        }
+        errors = validate_arguments({"s": "abcdef"}, schema)
+        assert any("maxLength" in e for e in errors)
+
+    def test_integer_bounds(self) -> None:
+        schema = {"type": "object", "properties": {"n": {"type": "integer", "minimum": 1}}}
+        assert validate_arguments({"n": 0}, schema)
+        assert validate_arguments({"n": 1}, schema) == []
+
+    def test_array_item_bounds(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {
+                "xs": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 2,
+                    "maxItems": 3,
+                }
+            },
+        }
+        assert validate_arguments({"xs": ["a"]}, schema)
+        assert validate_arguments({"xs": ["a"] * 4}, schema)
+        assert validate_arguments({"xs": ["a", "b"]}, schema) == []

@@ -98,7 +98,9 @@ class AgentLoop:
                     messages=messages,
                 )
 
-            for call in assistant_message.tool_calls:
+            tool_calls = assistant_message.tool_calls
+            if len(tool_calls) == 1:
+                call = tool_calls[0]
                 trace.add("tool_call", turn, name=call.name, arguments=call.arguments)
                 output = self._execute(call)
                 trace.add("tool_result", turn, call_id=call.id, output=output)
@@ -108,6 +110,28 @@ class AgentLoop:
                 messages.append(
                     Message(role="tool", content=output, tool_call_id=call.id, name=call.name)
                 )
+            else:
+                # Independent calls may run concurrently; observations stay in
+                # request order so they map back to their calls.
+                from byoa.tools.base import ToolResult  # local: avoid cycle at import
+
+                results: list[ToolResult] = self.tools.execute_many(
+                    [(c.name, c.arguments) for c in tool_calls]
+                )
+                for call, result in zip(tool_calls, results, strict=True):
+                    trace.add("tool_call", turn, name=call.name, arguments=call.arguments)
+                    trace.add("tool_result", turn, call_id=call.id, output=result.output)
+                    if self.on_event:
+                        self.on_event(trace.events[-2])
+                        self.on_event(trace.events[-1])
+                    messages.append(
+                        Message(
+                            role="tool",
+                            content=result.output,
+                            tool_call_id=call.id,
+                            name=call.name,
+                        )
+                    )
 
         trace.add("final", self.max_turns, output="(stopped at max_turns)")
         last_text = next(

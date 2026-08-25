@@ -7,7 +7,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 
 | Section                          | Audit | Implementation | Tests | Evals | Docs | E2E |
 |----------------------------------|-------|----------------|-------|-------|------|-----|
-| 00 LLM Fundamentals              | 🔄    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 00 LLM Fundamentals              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 01 Tool Calling                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 02 Agent Runtime                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 03 Context Engineering           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -36,5 +36,17 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - build: sdist+wheel OK · evals: 100% (5 tasks)
 
 ## Gate log
+
+### S00 LLM Fundamentals — PASS
+- Added: errors taxonomy (7 typed errors + retryability predicate),
+  RetryPolicy/run_with_retries with injected sleep, StreamEvent protocol
+  (text_delta/tool_call_delta/finish) incl. tool-arg fragment accumulation,
+  Capabilities model, FakeLLM error injection + ScriptedStream + usage totals,
+  finish_reason + raw metadata on LLMResponse, Retry-After parsing.
+- Failure demos: step_04 (taxonomy + bounded retry), malformed SSE /
+  disconnect / timeout tests.
+- Gate: tests/test_llm_gate.py — user → 429 → retry → tool call → registry
+  execution → observation → final; usage 42in/10out asserted.
+- pytest/ruff/mypy green after section.
 
 (appended per section below)
