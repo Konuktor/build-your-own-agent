@@ -33,6 +33,8 @@ def _coerce(item: ScriptItem) -> Message:
         return item
     if isinstance(item, str):
         return Message(role="assistant", content=item)
+    if isinstance(item, list):
+        return scripted_tool_message(*item)
     if isinstance(item, tuple):
         name, args = item
         return scripted_tool_message((name, args))
