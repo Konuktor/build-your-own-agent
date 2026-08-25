@@ -10,7 +10,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 00 LLM Fundamentals              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 01 Tool Calling                  | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 02 Agent Runtime                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
-| 03 Context Engineering           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 03 Context Engineering           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 04 Coding Agent                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 05 Planning + Verification       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 06 Memory                        | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -49,8 +49,6 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   execution → observation → final; usage 42in/10out asserted.
 - pytest/ruff/mypy green after section.
 
-(appended per section below)
-
 ### S01 Tool Calling — PASS
 - Added: ToolResult(kind) taxonomy (7 kinds), execute_result/execute_many
   (ThreadPool, order-preserving, barrier-proven overlap), name validation
@@ -69,3 +67,14 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   guard tests incl. thread-based cancellation and injected-clock time budget.
 - Evals: deferred to Section 15 (runtime metrics recorded there).
 - Gate: pytest/ruff/mypy green.
+
+### S03 Context Engineering — PASS
+- Added: strategy family (full-history, last-N, middle-out, token-budget,
+  +summarization, importance-pins, relevance-selection via BM25), sentinel
+  fixture conversations (French instruction / ORBIT-7 key fact / noise),
+  eval harness + scripts/run_context_eval.py producing the measured table
+  (asserted in-script), canonical-vs-view invariant test, failure gallery step.
+- Measured (77-msg fixture, budget 1200): full=2985tok OVER; last-n loses both
+  sentinels; pins rescue ORBIT-7 but not unpinned French; relevance keeps all
+  at 68 tokens.
+- E2E: run_context_eval.py + step_06_failure_gallery.py executed.
