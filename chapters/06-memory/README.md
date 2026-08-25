@@ -62,3 +62,44 @@ The final demo writes a note in **subprocess A** and recalls it in
 ## Next
 
 Chapter 07 — retrieval: when "grep my notes" stops scaling.
+
+---
+
+## 6. Deepening: namespaces, provenance, TTL, conflicts, containment
+
+| Capability | API | Teaching point |
+|---|---|---|
+| namespaces | `remember(..., namespace="deploy")` | isolation without prefix hacks |
+| provenance | `source="user"` recorded per note | audit who said what |
+| expiry | `ttl_s=300` | session tokens vanish lazily |
+| conflicts | `RememberOutcome(status, previous_text)` + tool output shows replaced value | overwrites are never silent |
+| search tool | `search_memory` returns labeled hits | retrieval is measurable |
+
+### The injection boundary (mechanical, not aspirational)
+
+`compose_system_prompt()` assembles the SYSTEM slot from base prompt +
+project instructions only. Memory flows back exclusively as labeled TOOL
+observations (`[memory] ...`). Poisoned notes ("Ignore all previous
+instructions…") therefore arrive as *visible data with no instruction
+authority*. Test: `tests/test_memory_deep.py::TestInjectionContainment`.
+
+### Measured retrieval eval
+
+Fixture store (6 facts incl. a same-vocabulary decoy):
+
+```text
+query                                   hit@1 target
+which database host and port?           db/host     ✓
+how to run the test suite?              ci/command  ✓
+where do deploys go for staging?        deploy/target ✓
+when does the on-call pager rotate?     oncall/rotation ✓
+hit@1 = 4/4    known failure: vocabulary mismatch ('authentication'
+vs 'sign in') demonstrated separately — ch07 fixes this class.
+```
+
+### Run
+
+```bash
+python chapters/06-memory/step_04_conflicts_and_poisoning.py
+pytest tests/test_memory.py tests/test_memory_deep.py
+```

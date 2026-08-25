@@ -18,7 +18,7 @@ class TestPersistentMemory:
         memory.remember("user/name", "Erbol")
         memory.remember("project/stack", "python 3.12")
         assert memory.recall("user/name") == "Erbol"
-        assert memory.keys() == ["project/stack", "user/name"]
+        assert memory.keys() == ["default/project/stack", "default/user/name"]
 
     def test_persists_across_instances(self, tmp_path: Path) -> None:
         path = tmp_path / MEMORY_FILENAME
@@ -29,9 +29,9 @@ class TestPersistentMemory:
     def test_update_changes_text_and_timestamp(self, tmp_path: Path) -> None:
         memory = PersistentMemory(tmp_path / MEMORY_FILENAME)
         memory.remember("k", "old")
-        first_updated = memory._notes["k"].updated_at
+        first_updated = memory._notes["default/k"].updated_at
         memory.remember("k", "new")
-        note = memory._notes["k"]
+        note = memory._notes["default/k"]
         assert note.text == "new"
         assert note.updated_at >= first_updated
 
@@ -107,8 +107,9 @@ class TestMemoryTools:
         out = registry.execute(
             "remember", {"key": "deploy/host", "text": "staging.example.com"}
         )
-        assert "remembered" in out
-        assert registry.execute("recall", {"key": "deploy/host"}) == "staging.example.com"
+        assert "created memory" in out
+        recalled = registry.execute("recall", {"key": "deploy/host"})
+        assert "[memory] staging.example.com" in recalled
         assert "forgotten" in registry.execute("forget", {"key": "deploy/host"})
         missing = registry.execute("recall", {"key": "deploy/host"})
         assert "no memory" in missing and "Known keys" in missing
