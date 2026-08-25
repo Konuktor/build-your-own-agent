@@ -14,7 +14,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 04 Coding Agent                  | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 05 Planning + Verification       | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 06 Memory                        | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 07 RAG                           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 07 RAG                           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 08 Deep Research                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 09 Browser Agent                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 10 MCP From Scratch              | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -107,3 +107,19 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - E2E: step_04_conflicts_and_poisoning.py executed (conflict shows previous
   value; TTL expiry; poison stays out of prompt).
 - Gate: pytest/ruff/mypy green.
+
+### S07 RAG — PASS
+- Added: Document/Chunk provenance model (content-hash ids, offsets, heading,
+  metadata); Ingestor (md/txt/html/json, UTF-8 strict, sha dedup, empty/
+  unsupported reported); chunking upgrades (heading-aware, recursive cascade,
+  offsets); EmbeddingProvider protocol (+OpenAICompat embedder, opt-in);
+  EmbeddingIndex filters+save/load; RRF fusion (HybridRetriever); rerankers
+  (noop/lexical/LLM); query transforms w/ tested drift counterexample;
+  retrieval-side dedupe; context packing in <untrusted_evidence>; Grounded-
+  Answerer (citation validation, uncited-sentence drop, abstention);
+  metrics Recall/Precision/HitRate/MRR/nDCG; ablation runner (measured table,
+  determinism asserted); byoa-rag CLI (ingest/search/ask/eval).
+- Measured ablation: Hybrid best (Recall .917, MRR .917, nDCG .910); BM25
+  loses vocabulary-mismatch query (.583) — documented.
+- E2E: chapters/07 final.py full pipeline + step_05 failure gallery +
+  scripts/run_rag_eval.py executed.
