@@ -1,8 +1,20 @@
 """A deterministic scripted LLM for tests, demos, and offline use.
 
 The FakeLLM replays a pre-written list of assistant turns. It never touches
-the network, which is what keeps this repository's test suite fast, free, and
-deterministic — the same property you want when evaluating real agents.
+the network, which keeps this repository's test suite fast, free, and
+deterministic.
+
+Script items (all coerced internally):
+
+- ``"text"``                      plain assistant text
+- ``Message``                     full control incl. tool_calls/finish_reason
+- ``("tool", {...})``             one tool call
+- ``[("t", {...}), ("u", {})]``   several tool calls in one turn
+- ``{"tool_calls": [...], "content": ...}`` dict form
+- :class:`ScriptedStream`         deterministic stream chunking
+- an ``Exception`` instance       raised when the turn is reached (error paths)
+
+Every request is recorded for assertions; usage is accumulated across turns.
 """
 
 from __future__ import annotations
@@ -10,17 +22,27 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Union
 
-from .base import LLM
-from .types import LLMResponse, Message, ToolCall, Usage
+from .base import LLM, Capabilities
+from .types import LLMResponse, Message, StreamEvent, ToolCall, Usage
 
-ScriptItem = Message | str | dict[str, Any] | tuple[str, dict[str, Any]]
+# Union[] form is required here: forward-referencing ScriptedStream inside a
+# PEP-604 union would attempt ``str | type`` at runtime.
+ScriptItem = Union[
+    Message,
+    str,
+    dict[str, Any],
+    "tuple[str, dict[str, Any]]",
+    list[Any],
+    Exception,
+    "ScriptedStream",
+]
 
 
 @dataclass
 class RecordedRequest:
-    """Snapshot of one complete() call, useful for assertions in tests."""
+    """Snapshot of one complete()/stream() call, for assertions in tests."""
 
     messages: list[Message]
     tools: list[Mapping[str, Any]]
@@ -28,16 +50,28 @@ class RecordedRequest:
     max_tokens: int | None
 
 
-def _coerce(item: ScriptItem) -> Message:
-    if isinstance(item, Message):
+@dataclass(frozen=True)
+class ScriptedStream:
+    """Script item producing deterministic stream chunks.
+
+    ``complete()`` on this item returns the joined text; streaming yields the
+    chunks verbatim so tests can assert exact event sequences.
+    """
+
+    chunks: tuple[str, ...]
+    finish_reason: str = "stop"
+
+
+def _coerce(item: ScriptItem) -> Message | ScriptedStream | Exception:
+    if isinstance(item, (Message, ScriptedStream, Exception)):
         return item
     if isinstance(item, str):
         return Message(role="assistant", content=item)
-    if isinstance(item, list):
-        return scripted_tool_message(*item)
     if isinstance(item, tuple):
         name, args = item
         return scripted_tool_message((name, args))
+    if isinstance(item, list):
+        return scripted_tool_message(*item)
     if isinstance(item, dict):
         calls = [(c["name"], c["arguments"]) for c in item.get("tool_calls", [])]
         msg = scripted_tool_message(*calls)
@@ -61,11 +95,49 @@ def scripted_tool_message(
 class FakeLLM(LLM):
     """Replays a script of assistant turns; records every request."""
 
+    capabilities = Capabilities(streaming=True, tool_calls=True)
+
     def __init__(self, script: Iterable[ScriptItem], *, model: str = "fake-model") -> None:
-        self._script: list[Message] = [_coerce(item) for item in script]
+        self._script: list[Message | ScriptedStream | Exception] = [
+            _coerce(item) for item in script
+        ]
         self._index = 0
         self.requests: list[RecordedRequest] = []
+        self.total_usage = Usage()
         self.model = model
+
+    # -- core ---------------------------------------------------------------
+
+    def _next(self, request: RecordedRequest) -> LLMResponse:
+        self.requests.append(request)
+        if self._index >= len(self._script):
+            raise RuntimeError(
+                "FakeLLM script exhausted: the agent asked for more turns than the "
+                "test provided. Extend the script or check for unintended loops."
+            )
+        item = self._script[self._index]
+        self._index += 1
+
+        if isinstance(item, Exception):
+            raise item
+
+        if isinstance(item, ScriptedStream):
+            content = "".join(item.chunks)
+            self.total_usage += Usage(input_tokens=1, output_tokens=1)
+            return LLMResponse(
+                message=Message(role="assistant", content=content),
+                usage=Usage(input_tokens=1, output_tokens=1),
+                model=self.model,
+                finish_reason=item.finish_reason,
+            )
+
+        self.total_usage += Usage(input_tokens=1, output_tokens=1)
+        return LLMResponse(
+            message=item,
+            usage=Usage(input_tokens=1, output_tokens=1),
+            model=self.model,
+            finish_reason=("tool_calls" if item.tool_calls else "stop"),
+        )
 
     def complete(
         self,
@@ -75,7 +147,7 @@ class FakeLLM(LLM):
         temperature: float = 0.0,
         max_tokens: int | None = None,
     ) -> LLMResponse:
-        self.requests.append(
+        return self._next(
             RecordedRequest(
                 messages=list(messages),
                 tools=[dict(t) for t in (tools or [])],
@@ -83,31 +155,31 @@ class FakeLLM(LLM):
                 max_tokens=max_tokens,
             )
         )
-        if self._index >= len(self._script):
-            raise RuntimeError(
-                "FakeLLM script exhausted: the agent asked for more turns than the "
-                "test provided. Extend the script or check for unintended loops."
-            )
-        message = self._script[self._index]
-        self._index += 1
-        usage = Usage(input_tokens=1, output_tokens=1)
-        return LLMResponse(message=message, usage=usage, model=self.model)
 
-    def stream(
+    def stream_events(
         self,
         messages: Sequence[Message],
         *,
         tools: Sequence[Mapping[str, Any]] | None = None,
         temperature: float = 0.0,
         max_tokens: int | None = None,
-    ) -> Iterator[str]:
+    ) -> Iterator[StreamEvent]:
         response = self.complete(
             messages, tools=tools, temperature=temperature, max_tokens=max_tokens
         )
-        text = response.message.text()
-        for word in text.split(" "):
-            yield word + " "
+        if isinstance(self._script[self._index - 1], ScriptedStream):
+            chunks = self._script[self._index - 1].chunks  # type: ignore[union-attr]
+            for chunk in chunks:
+                yield StreamEvent(type="text_delta", text=chunk)
+        elif response.message.text():
+            yield StreamEvent(type="text_delta", text=response.message.text())
+        yield StreamEvent(type="finish", finish_reason=response.finish_reason)
+
+    # -- introspection ------------------------------------------------------
 
     @property
     def remaining(self) -> int:
         return len(self._script) - self._index
+
+    def last_request(self) -> RecordedRequest:
+        return self.requests[-1]

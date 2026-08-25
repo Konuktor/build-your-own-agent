@@ -53,14 +53,50 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
 
+    def __add__(self, other: Usage) -> Usage:
+        return Usage(
+            input_tokens=self.input_tokens + other.input_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+        )
+
+
+FinishReason = str  # "stop" | "length" | "tool_calls" | "content_filter" | provider-specific
+
 
 @dataclass
 class LLMResponse:
-    """The model's reply for one completion request."""
+    """The model's reply for one completion request.
+
+    ``finish_reason`` uses OpenAI-compatible vocabulary because it is the
+    de-facto interchange standard; provider adapters map their native values
+    onto it so the rest of the codebase stays vendor-neutral.
+    """
 
     message: Message
     usage: Usage | None = None
     model: str | None = None
+    finish_reason: FinishReason = "stop"
+    raw: dict[str, object] | None = None  # provider metadata, never required
+
+
+StreamEventType = str  # "text_delta" | "tool_call_delta" | "finish"
+
+
+@dataclass(frozen=True)
+class StreamEvent:
+    """One incremental event from a streaming completion.
+
+    - ``text_delta``      : piece of assistant text (``text`` set)
+    - ``tool_call_delta`` : fragment of tool-call arguments (``tool_call_index``
+      and ``arguments_delta`` set). Hosts concatenate fragments per index.
+    - ``finish``          : terminal event (``finish_reason`` set)
+    """
+
+    type: StreamEventType
+    text: str | None = None
+    tool_call_index: int | None = None
+    arguments_delta: str | None = None
+    finish_reason: FinishReason | None = None
 
 
 def user(content: str) -> Message:

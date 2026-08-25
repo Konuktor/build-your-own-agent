@@ -1,17 +1,32 @@
-"""Abstract LLM interface plus serialization helpers."""
+"""Abstract LLM interface, capabilities, and serialization helpers."""
 
 from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from .types import LLMResponse, Message
+from .errors import LLMError as LLMError  # noqa: PLC0414 - intentional re-export
+from .types import LLMResponse, Message, StreamEvent
 
 
-class LLMError(Exception):
-    """Raised for transport or protocol failures against a real provider."""
+@dataclass(frozen=True)
+class Capabilities:
+    """What a model/provider can actually do.
+
+    Agents should consult this instead of assuming every API is identical —
+    e.g. do not send tools to a provider whose capabilities say otherwise.
+    """
+
+    streaming: bool = True
+    tool_calls: bool = True
+    structured_output: bool = False
+    embeddings: bool = False
+
+    def supports(self, feature: str) -> bool:
+        return getattr(self, feature)
 
 
 class LLM(ABC):
@@ -27,6 +42,7 @@ class LLM(ABC):
     """
 
     model: str
+    capabilities: Capabilities = Capabilities()
 
     @abstractmethod
     def complete(
@@ -38,6 +54,26 @@ class LLM(ABC):
         max_tokens: int | None = None,
     ) -> LLMResponse: ...
 
+    def stream_events(
+        self,
+        messages: Sequence[Message],
+        *,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        temperature: float = 0.0,
+        max_tokens: int | None = None,
+    ) -> Iterator[StreamEvent]:
+        """Yield typed incremental events (see StreamEvent).
+
+        Default: degrade gracefully to a single-chunk stream from complete().
+        Providers with real SSE support override this.
+        """
+        response = self.complete(
+            messages, tools=tools, temperature=temperature, max_tokens=max_tokens
+        )
+        if response.message.text():
+            yield StreamEvent(type="text_delta", text=response.message.text())
+        yield StreamEvent(type="finish", finish_reason=response.finish_reason)
+
     def stream(
         self,
         messages: Sequence[Message],
@@ -46,11 +82,12 @@ class LLM(ABC):
         temperature: float = 0.0,
         max_tokens: int | None = None,
     ) -> Iterator[str]:
-        """Yield output text chunks. Default: fall back to a single chunk."""
-        response = self.complete(
+        """Convenience wrapper: yield only text chunks."""
+        for event in self.stream_events(
             messages, tools=tools, temperature=temperature, max_tokens=max_tokens
-        )
-        yield response.message.text()
+        ):
+            if event.type == "text_delta" and event.text:
+                yield event.text
 
 
 def serialize_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:
