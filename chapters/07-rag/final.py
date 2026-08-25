@@ -1,69 +1,77 @@
-"""Chapter 07 final — a grounded answer: retrieve first, then answer.
+"""Chapter 07 final — the complete RAG pipeline, offline.
 
 Run: python chapters/07-rag/final.py
 
-The model may only use the retrieved chunks. Each claim carries its source
-tag [doc:chunk]. If nothing relevant is retrieved, the demo refuses to
-answer — retrieval failure must be visible, not hallucinated over.
+Flow executed:
+    ingest -> chunk(headings) -> index(sparse+dense) -> retrieve(hybrid)
+    -> rerank(lexical) -> pack(untrusted block) -> generate -> citations
+
+The scripted model answers ONLY from packed evidence and cites [E#]; the
+pipeline validates every citation against issued ids.
 """
 
 from __future__ import annotations
 
-from byoa.context import estimate_tokens
-from byoa.llm import LLM, FakeLLM, Message
-from byoa.retrieval import BM25Index
-
-DOCS = {
-    "handbook": (
-        "# Engineering Handbook\n\n"
-        "On-call rotation changes every Monday at 10:00.\n"
-        "Sev1 incidents page the primary on-call immediately.\n\n"
-        "Deploy freezes apply during company-wide events.\n"
-    ),
-    "api": (
-        "# Public API\n\n"
-        "Rate limits are 60 requests per minute per API key.\n"
-        "Exceeding them returns HTTP 429 with Retry-After.\n"
-    ),
-}
+from byoa.llm import FakeLLM
+from byoa.retrieval import Document, RagConfig, RagPipeline
 
 
-def build_index() -> BM25Index:
-    return BM25Index.from_documents(DOCS)
-
-
-def rag_answer(llm: LLM, index: BM25Index, question: str, *, k: int = 2) -> str:
-    hits = index.search(question, k=k)
-    if not hits:
-        return "(no relevant documents found — refusing to guess)"
-
-    context_blocks = [f"[{h.chunk.doc_id}:{h.chunk.index}]\n{h.chunk.text}" for h in hits]
-    context = "\n\n".join(context_blocks)
-
-    prompt = (
-        "Answer using ONLY the numbered context blocks. Cite blocks as "
-        "[doc:index] after each sentence. Context:\n\n" + context + f"\n\nQuestion: {question}"
+def build_pipeline() -> RagPipeline:
+    answer_script = [
+        (
+            "Rate limits are 60 requests per minute per API key [E1]. "
+            "Exceeding them returns HTTP 429 [E1]."
+        ),
+        "Roll back with scripts/deploy.sh plus an explicit revision [E1].",
+    ]
+    config = RagConfig(
+        chunker="headings",
+        retriever="hybrid",
+        candidate_k=8,
+        final_k=3,
+        reranker="lexical",
+        char_budget=2500,
     )
-    print(f"(prompt: ~{estimate_tokens(prompt)} estimated tokens for {len(hits)} chunks)")
-    response = llm.complete([Message(role="user", content=prompt)])
-    return response.message.text()
+    return RagPipeline(FakeLLM(answer_script), config=config)
 
 
 def main() -> None:
-    index = build_index()
+    pipeline = build_pipeline()
 
-    print("Q: What are the API rate limits?")
-    answerer = FakeLLM(
-        [
-            "Rate limits are 60 requests per minute per API key [api:0]. "
-            "Exceeding them returns HTTP 429 with Retry-After [api:0]."
-        ]
-    )
-    print("A:", rag_answer(answerer, index, "API rate limit requests per minute"))
+    docs = [
+        Document.from_text(
+            "# Public API\n\nRate limits are 60 requests per minute per API "
+            "key.\nExceeding them returns HTTP 429 with Retry-After.\n",
+            title="Public API", source="docs/api.md",
+        ),
+        Document.from_text(
+            "# Deployment\n\nDeploy with scripts/deploy.sh staging.\n"
+            "## Rollback\n\nUse the same script with an explicit revision.\n",
+            title="Deployment", source="docs/deploy.md",
+        ),
+    ]
+    chunks = pipeline.add_documents(docs)
+    print(f"indexed {len(docs)} documents into {chunks} chunks\n")
 
-    print("\nQ: How do I file my quarterly taxes? (deliberately not in the corpus)")
-    refuser = FakeLLM([])  # must never be reached when retrieval fails honestly
-    print("A:", rag_answer(refuser, index, "quarterly tax filing deadlines"))
+    for question in ("What are the API rate limits?", "how do I roll back?"):
+        result = pipeline.ask(question)
+        print(f"Q: {question}")
+        if result.answer.abstained:
+            print(f"A: {result.answer.text}\n")
+            continue
+        print(f"A: {result.answer.text}")
+        print(f"   citations: {result.answer.citations_used} "
+              f"| evidence kept: {len(result.packed.evidence)} "
+              f"| queries sent: {result.queries_sent}")
+        print()
+
+    # Abstention on out-of-corpus question (retrieval honestly finds nothing).
+    empty_result = RagPipeline(FakeLLM([]), config=RagConfig(retriever="bm25"))
+    _ = empty_result
+    no_hit_pipeline = build_pipeline()
+    result2 = no_hit_pipeline.ask("who won the 2038 world cup?")
+    print("Q: who won the 2038 world cup?")
+    print(f"A: {'ABSTAINED — ' if result2.answer.abstained else ''}{result2.answer.text}")
 
 
 if __name__ == "__main__":
