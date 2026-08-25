@@ -9,7 +9,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 |----------------------------------|-------|----------------|-------|-------|------|-----|
 | 00 LLM Fundamentals              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 01 Tool Calling                  | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
-| 02 Agent Runtime                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 02 Agent Runtime                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 03 Context Engineering           | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 04 Coding Agent                  | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 05 Planning + Verification       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -59,3 +59,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - Evals: deferred to Section 15 framework (marked ⚠️ here; tool-sequence
   grader arrives there).
 - Gate: pytest/ruff/mypy green; chapter step_04 runs concurrently+ordered.
+
+### S02 Agent Runtime — PASS
+- Added: RunLimits (max_tool_calls, wall_time_s, max_consecutive_tool_errors,
+  repeat_window), should_cancel hook, injected clock, distinct stop_reasons
+  (completed/max_turns/max_tool_calls/time_budget/error_budget/
+  repetition_detected/cancelled), mid-batch cap with NOTICE observation.
+- Failure demos: final.py --failure-mode repetition|error_budget (run live);
+  guard tests incl. thread-based cancellation and injected-clock time budget.
+- Evals: deferred to Section 15 (runtime metrics recorded there).
+- Gate: pytest/ruff/mypy green.
