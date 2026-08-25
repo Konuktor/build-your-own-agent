@@ -72,10 +72,17 @@ class PlaywrightDriver:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        if self._browser:
-            self._browser.close()
-        if self._pw:
-            self._pw.stop()
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            if self._page is not None:
+                self._page.close()
+        with contextlib.suppress(Exception):
+            if self._browser is not None:
+                self._browser.close()
+        with contextlib.suppress(Exception):
+            if self._pw is not None:
+                self._pw.stop()
 
     # -- BrowserDriver protocol -------------------------------------------
 
