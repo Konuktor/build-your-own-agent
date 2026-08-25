@@ -75,3 +75,53 @@ gate with PASS/FAIL and ends `SUCCESS` after 2 attempts.
 ## Next
 
 Chapter 06 — memory beyond a single conversation.
+
+---
+
+## 8. Deepening: plans as data, objective gates, tracked repairs
+
+### 8.1 Typed tasks with dependencies
+
+Plans now parse into `PlanTask(id, description, depends_on)` nodes. Rich
+planner output (ids + deps) forms a DAG validated eagerly:
+
+```text
+["read files", {"id":"edit","description":"edit","depends_on":["t1"]}, ...]
+```
+
+`plan.execution_order()` topologically sorts; unknown deps and cycles raise
+`PlanParseError` at parse time — a malformed plan never reaches execution.
+
+### 8.2 The verifier family
+
+| Verifier | Objective? | Checks |
+|---|---|---|
+| `CommandVerifier` | ✅ | command exits 0 |
+| `FileVerifier` | ✅ | file exists / contains / excludes strings |
+| `DiffVerifier` | ✅ | workspace actually changed |
+| `StructuredOutputVerifier` | ✅* | model returns JSON with required keys+types (*mechanically parsed) |
+| `CallbackVerifier` | ✅ | any callable → bool/VerificationResult |
+| `SelfCheckVerifier` | ⚠️ | LLM verdict line, parsed mechanically |
+
+**The rule this chapter teaches:** *a claim is not verification.* Constructing
+a VerifiedAgent whose only gate is an LLM self-check raises:
+
+```python
+ValueError: VerifiedAgent requires at least one OBJECTIVE verifier ...
+```
+
+### 8.3 Tracked repair cycle
+
+Every round records an `AttemptRecord(attempt, failed_gates, output_tail)`;
+the report carries them all, so post-mortems show exactly which gate failed
+on which attempt and what the model said before failing.
+
+### 8.4 Tests & demos
+
+```bash
+pytest tests/test_planning.py tests/test_planning_deep.py
+```
+
+Covers: DAG order/cycles, every verifier happy+failure path, self-check-only
+rejection, and a two-attempt repair where the first attempt's failed gates are
+recorded before the fix lands.
