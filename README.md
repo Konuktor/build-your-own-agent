@@ -80,10 +80,19 @@ and retrieval (BM25 from scratch, embeddings pipeline).
 
 ### What this is *not*
 
-- not an `awesome-*` list or prompt collection;
+- not an agent framework — you call the mechanisms directly;
+- not an `awesome-*` list or a prompt collection;
 - not a wrapper around LangChain/CrewAI/AutoGen (the core has **zero runtime dependencies**);
-- not a clone of Claude Code, Cursor, Perplexity, or any product;
-- no fake outputs: everything advertised runs, and CI proves it.
+- not a clone of any product. You likely use coding agents, deep research
+  systems and MCP tools every day; this repo opens the box they come in.
+
+### What "from scratch" means
+
+It means **the mechanisms are implemented here**, in readable code you can
+modify: the BM25 formula, the JSON-RPC frames of MCP, the SSE delta parser,
+the context-eviction policy. It does *not* mean refusing standard tooling:
+Python's stdlib HTTP is fine, Playwright may drive a real browser behind one
+protocol, and calling a model API is the entire point of Chapter 00.
 
 ## Why it exists
 
@@ -105,6 +114,12 @@ flowchart TD
     G --> H["07 · RAG From Scratch<br/>chunking · BM25 · embeddings"]
     H --> I["08 · 🚩 Deep Research<br/>claims ← evidence ← sources"]
     I --> J["09 · 🚩 Browser Agent<br/>DOM state · actions · drivers"]
+    J --> K["10 · MCP<br/>client · server · MRTR"]
+    K --> L["11/12 · Subagents + Parallel<br/>scoping · handoffs · workers"]
+    L --> M["13-14 · Permissions · Tracing<br/>gates · spans · export"]
+    M --> N["15/18 · Evals · Budgets<br/>graders · regression gate"]
+    N --> O["16/17 · Security · Sandbox<br/>threat map · rlimits"]
+    O --> P[["19 · 🏁 Reference Agent"]]
 ```
 
 | Chapter | You build | Status |
@@ -119,6 +134,14 @@ flowchart TD
 | [07 — RAG From Scratch](chapters/07-rag/) | chunking, BM25, hashing embeddings, eval | ✅ |
 | [08 — Deep Research Agent](chapters/08-deep-research/) | claims/evidence/citations with fabrication defense | ✅ |
 | [09 — Browser Agent](chapters/09-browser-agent/) | DOM state, StaticDriver + optional Playwright | ✅ |
+| [10 — MCP From Scratch](chapters/10-mcp/) | MCP client+server, `2026-07-28` subset | ✅ |
+
+Sections 11–19 (subagents & handoffs, parallel agents, permissions,
+tracing, evaluation framework, security red-team, sandboxing, budgets &
+caching, and the integrated **Reference Agent** capstone) are documented as
+architecture guides under [docs/architecture/](docs/architecture/) with
+runnable entry points in `scripts/` — see the
+[architecture index](docs/index.md).
 
 **Beyond the original ten chapters**, the mastery pass added first-principles
 implementations documented under `docs/architecture/`:
@@ -170,11 +193,42 @@ See [.env.example](.env.example) for the configuration surface.
 
 ## Flagship builds
 
-| Project | Chapter entry point | Highlights |
-|---|---|---|
-| Coding agent | [`byoa-agent` CLI](src/byoa/cli/coding_agent.py) · [demo](chapters/04-coding-agent/final.py) | workspace containment, allow-listed shell with timeouts & sanitized env, unified-diff edits, task list, self-verification |
-| Deep research | [final.py](chapters/08-deep-research/final.py) (`--fabricate` to attack it) | search/fetch protocols, quote-verbatim enforcement, claims rendered only from validated evidence, citation firewall |
-| Browser agent | [final.py](chapters/09-browser-agent/final.py) (`--engine playwright`) | DOM state with stable refs, action loop, dependency-free StaticDriver + optional real Chromium |
+**Coding agent** — [`byoa-agent` CLI](src/byoa/cli/coding_agent.py)
+
+```text
+understand → search → plan → edit → inspect diff → test → repair → verify
+```
+
+Workspace containment, allow-listed shell with timeouts and sanitized env,
+unified-diff edits, task list.
+
+**RAG pipeline** — [retrieval/](src/byoa/retrieval/)
+
+```text
+ingest → chunk → retrieve(BM25 ∪ dense) → fuse(RRF) → rerank
+→ dedupe → pack → answer → cite / abstain
+```
+
+Quotes verified verbatim; unknown citations stripped; empty evidence ⇒
+explicit "insufficient evidence".
+
+**Deep research** — [research/](src/byoa/research/)
+
+```text
+plan → search → fetch → evidence(verbatim quotes) → claims
+→ contradictions surfaced → citations validated
+```
+
+Fabricated quotes are dropped structurally — try `--fabricate` on the demo.
+
+**Browser agent** — [browser/](src/byoa/browser/)
+
+```text
+observe(DOM state) → choose action → execute → observe …
+```
+
+Stable element refs with stale detection; dependency-free driver plus an
+optional real-Chromium driver behind one protocol.
 
 ## Architecture
 
@@ -225,18 +279,37 @@ recover-from-tool-error             yes      3       1  completed
 success rate: 100% (5 tasks)
 ```
 
-This is a feedback loop for architecture changes — not marketed as a scientific benchmark.
+The RAG ablation (`scripts/run_rag_eval.py`) additionally reports a second,
+larger dataset — **local educational retrieval evaluation, not a
+state-of-the-art benchmark** — where dense retrieval improves recall but
+*loses* the free abstention signal lexical search gets from empty results.
+That trade-off is the lesson; numbers regenerate from the script.
 
 ## Requirements
 
 - Python **3.12+**
 - No runtime dependencies. Optional extras: `pip install -e ".[browser]"` for the Playwright-backed browser driver.
 
+## Why star / bookmark this
+
+Even if you never run the course, the reference pages are built from real,
+tested code:
+
+- [Agent runtime & guards](docs/architecture/agent-runtime.md) ·
+  [Context strategies](docs/architecture/context.md) ·
+  [RAG pipeline](docs/architecture/rag.md) ·
+  [MCP conformance](docs/protocols/mcp-2026-07-28.md) ·
+  [Security threat map](docs/architecture/security.md) ·
+  [Eval architecture](docs/architecture/evals.md) ·
+  [CLI reference](docs/cli.md)
+
 ## Contributing
 
-Chapters must stay runnable, tested, honest, and framework-free — see
-[CONTRIBUTING.md](CONTRIBUTING.md) for the chapter standards and workflow,
-[ROADMAP.md](ROADMAP.md) to pick up planned work. Please read our
+Pick a chapter, break an assumption, add an eval case, improve an
+explanation — that's most of the contribution surface. Standards and
+workflow: [CONTRIBUTING.md](CONTRIBUTING.md). Ready-made starter work:
+[docs/launch/issues/](docs/launch/issues/) · roadmap items live in
+[ROADMAP.md](ROADMAP.md). Please read our
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
