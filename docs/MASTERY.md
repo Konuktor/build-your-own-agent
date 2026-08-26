@@ -18,8 +18,8 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 08 Deep Research                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 09 Browser Agent                 | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 10 MCP From Scratch              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
-| 11 Subagents + Handoffs          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
-| 12 Parallel Agents               | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 11 Subagents + Handoffs          | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
+| 12 Parallel Agents               | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 13 Permissions / HITL            | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 14 Tracing + Observability       | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 15 Evaluation Framework          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -156,3 +156,12 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   in-process client MRTR, stdio subprocess E2E (discover→call→MRTR→shutdown),
   HTTP contract E2E (header matrix incl. -32020/-32601/405/403/base64).
 - E2E executed: both transports run real processes/sockets locally.
+
+### S11+S12 Subagents / Parallel — PASS
+- Added: src/byoa/agent/subagents.py (SubagentSpec w/ tool scoping + handoff,
+  DelegationRecord provenance, Orchestrator delegate/as_tool/run_with_handoffs,
+  run_parallel with max_workers, per-child timeout, failure isolation, order
+  preservation); optional llm_for per-role model routing; FakeLLM dynamic
+  zero-arg callable items (barrier-proven concurrency tests).
+- Docs: docs/architecture/subagents.md.
+- Gate: pytest(362)/ruff/mypy green.
