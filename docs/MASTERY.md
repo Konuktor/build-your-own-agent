@@ -24,7 +24,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 14 Tracing + Observability       | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 15 Evaluation Framework          | ✅    | ✅             | ✅    | ✅    | ⚠️   | ✅  |
 | 16 Agent Security                | ✅    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
-| 17 Sandboxing                    | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 17 Sandboxing                    | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 18 Cost/Latency/Caching/Budgets  | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 19 ReferenceAgent Capstone       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 
@@ -216,3 +216,14 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   2) untrusted MCP tools executed without gate (test proves the Section-13
      permission gate blocks bridged read_env before execution).
 - Gate: pytest(415)/ruff/mypy green.
+
+### S17 Sandboxing — PASS
+- Added: src/byoa/security/sandbox.py — Sandbox protocol, LocalSubprocess-
+  Sandbox (sanitized env, cwd pin, timeout, output cap; POSIX RLIMIT_CPU/AS/
+  FSIZE via preexec), detect_strong_sandbox() (bwrap/nsjail/docker probe),
+  StrongSandboxUnavailable documented. Honest boundary stated in module
+  docstring AND asserted by a source-inspection test.
+- Real issue found: RLIMIT_NPROC is per-user and broke forking on shared
+  machines — removed with explanatory comment.
+- Docs note: full sandbox chapter prose lands in docs rewrite pass (⚠️).
+- Gate: pytest(422)/ruff/mypy green.
