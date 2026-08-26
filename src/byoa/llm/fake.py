@@ -117,7 +117,7 @@ class FakeLLM(LLM):
     capabilities = Capabilities(streaming=True, tool_calls=True)
 
     def __init__(self, script: Iterable[ScriptItem], *, model: str = "fake-model") -> None:
-        self._script: list[Message | ScriptedStream | Exception] = [
+        self._script: list[Message | ScriptedStream | Exception | _LazyCall] = [
             _coerce(item) for item in script
         ]
         self._index = 0
