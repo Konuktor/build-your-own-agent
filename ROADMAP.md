@@ -17,27 +17,36 @@ before it exists in the repository with tests.
 - Deep research agent (verbatim-evidence enforcement, citation firewall)
 - Browser agent (DOM state, StaticDriver; optional Playwright driver)
 
-## v0.2 — Protocols and scale 🚧
+## v0.2 — Protocols and scale ✅ *(delivered in mastery pass)*
 
-- MCP client from scratch (stdio transport, tool/resource discovery)
-- MCP server exposing this repo's own tools
-- Subagents: parent/child loops with scoped toolsets and budgets
-- Parallel tool execution within one turn (with ordering guarantees in traces)
-- Human-in-the-loop approvals: interactive permission prompts for shell/FS
-- Sandboxed command execution options (containers as opt-in)
+- MCP client + server from scratch against spec `2026-07-28`
+  (stateless core, server/discover, MRTR w/ HMAC requestState,
+  Streamable HTTP mirrored headers/base64 sentinels, stdio framing)
+- Subagents: scoped toolsets, explicit context isolation, provenance records
+- Parallel tool execution within one turn (order-preserving) and parallel
+  subagent runner (bounded workers, per-child timeout, failure isolation)
+- Human-in-the-loop approvals: policy rules + approver protocol + audit log
+- Process-hygiene sandbox: POSIX rlimits baseline with honest isolation
+  boundary; strong-backend detection (bwrap/nsjail/docker)
 
-## v0.3 — Robustness and safety 🚧
+## v0.3 — Robustness and safety ✅ *(core delivered in mastery pass)*
 
-- Prompt injection defenses for retrieved content and web pages
-  (spotlighting, instruction/data separation, canary tokens)
-- Agent security chapter: untrusted-content threat models end-to-end
-- Tracing export (OpenTelemetry-compatible spans from Trace events)
-- Observability: cost/latency accounting per run using real usage fields
-- Caching layer: exact-match response cache + prefix-aware prompt caching notes
+- Prompt-injection resistance: `<untrusted_evidence>` wrapping, citation
+  firewall, uncited-sentence dropping, abstention — all tested against an
+  adversarial corpus page
+- Adversarial security suite (`tests/security/`) mapping every advertised
+  defense to an attacking test; `.env*` glob protection; gated remote tools
+- Hierarchical tracing (`byoa.trace`) with scrubbing + JSON export +
+  `byoa-trace` viewer; OpenTelemetry adapter remains optional/future
+- Cost/latency accounting: usage accumulation on model spans; five-axis
+  RunBudget with `budget_exceeded` stop reason
+- CompletionCache (temperature-0 only) + SearchResultCache TTL policy;
+  side-effecting tools never cached (documented invariant)
 
 ## v0.4 — Retrieval at production quality 🚧
 
-- Real embedding backends behind the existing `Embedder` protocol (provider APIs)
+- Real embedding backends behind the existing `EmbeddingProvider` protocol
+  (`OpenAICompatEmbedder` included; provider keys opt-in)
 - Codebase indexing: symbol extraction, AST-aware chunking for Python
 - Hybrid retrieval: BM25 ⊕ dense with reciprocal-rank fusion
 - Incremental re-indexing and document versioning
@@ -50,6 +59,10 @@ before it exists in the repository with tests.
 - Computer-use style action spaces (mouse/keyboard abstractions)
 
 ## v0.6+ — Frontier topics 🚧
+
+*(evaluation framework, permissions, tracing, sandbox baseline, budgets, and
+the integrated ReferenceAgent capstone were pulled forward into the mastery
+pass — see docs/MASTERY.md)*
 
 - Long-context strategies vs RAG: measurement chapter
 - Voice agents (streaming ASR/TTS pipelines)

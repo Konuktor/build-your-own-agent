@@ -9,8 +9,8 @@ deep research → browser agent
 ```
 
 An open-source, executable course: every concept is learned by implementing
-it yourself, in a repository where all 10 chapters run offline and every line
-of agent infrastructure is testable without an API key.
+it yourself, in a repository where all chapters run offline and every line of
+agent infrastructure is testable without an API key.
 
 ---
 
@@ -69,9 +69,23 @@ flowchart TD
 | [08 — Deep Research Agent](chapters/08-deep-research/) | claims/evidence/citations with fabrication defense | ✅ |
 | [09 — Browser Agent](chapters/09-browser-agent/) | DOM state, StaticDriver + optional Playwright | ✅ |
 
-Future work (MCP clients/servers, subagents, multi-agent, vision browser,
-prompt-injection defenses…) lives explicitly in [ROADMAP.md](ROADMAP.md) as
-🚧 planned — never faked as done.
+**Beyond the original ten chapters**, the mastery pass added first-principles
+implementations documented under `docs/architecture/`:
+
+| Area | Entry point | Highlights |
+|---|---|---|
+| MCP client+server (`2026-07-28`) | [chapters/10-mcp](chapters/10-mcp/) | stateless core, `server/discover`, MRTR w/ HMAC requestState, stdio + Streamable HTTP header contract |
+| Subagents & handoffs | [subagents.py](src/byoa/agent/subagents.py) | tool scoping, explicit context isolation, provenance records |
+| Parallel agents | `run_parallel()` | bounded workers, per-child timeout, failure isolation |
+| Permissions / HITL | [permissions.py](src/byoa/security/permissions.py) | policy rules, allow_once, audit log, gated registry |
+| Tracing | [trace](src/byoa/trace/__init__.py) + `byoa-trace` | hierarchical spans, scrubbed attributes, JSON export |
+| Eval framework | [graders.py](src/byoa/evals/graders.py) + suites | ExactMatch…ToolSequence/CitationValidity graders, regression gate |
+| Security suite | `tests/security/` | adversarial tests mapped to every advertised defense |
+| Sandboxing | [sandbox.py](src/byoa/security/sandbox.py) | POSIX rlimits baseline; honest allow-list ≠ sandbox boundary |
+| Budgets & caching | [budget](src/byoa/budget/__init__.py) | 5-axis run budgets; temperature-gated completion cache |
+| **Capstone ReferenceAgent** | [capstone](src/byoa/capstone/__init__.py) · `scripts/run_capstone.py` | instructions→RAG→plan→delegate→MCP→edit→fail→repair→verify→trace |
+
+Remaining future work lives explicitly in [ROADMAP.md](ROADMAP.md) as 🚧 planned — never faked as done.
 
 ## Quick start
 
@@ -142,7 +156,13 @@ Key design decisions:
 A tiny harness (`src/byoa/evals/`) measures our own agents on deterministic tasks:
 
 ```bash
-python scripts/run_evals.py
+python scripts/run_evals.py                    # core tool-use suite
+python scripts/run_evals.py --suite security   # adversarial containment
+python scripts/run_coding_evals.py             # fixture repos: fix/refactor/config
+python scripts/run_context_eval.py             # context strategy comparison
+python scripts/run_rag_eval.py                 # BM25/dense/hybrid/rerank ablation
+python scripts/run_capstone.py --trace-out trace.json
+python scripts/compare_evals.py base.json cand.json   # regression gate
 ```
 
 ```text
