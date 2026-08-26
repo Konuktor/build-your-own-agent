@@ -282,3 +282,28 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 the same pass (tool-sequence/citation/retrieval graders now cover these).
 
 V1_READY=YES
+
+---
+
+## RELEASE HARDENING PASS (v1.0.0)
+
+- Baseline re-verified at abd5b57 (435 passed, ruff/mypy/build/evals green).
+- Golden demo added (examples/golden_demo) + stability test; surfaced and
+  fixed a default-MEDIUM-risk denial for plain reads in the demo policy.
+- README hero rebuilt; docs/cli.md added; all four CLIs --help verified.
+- RAG: dataset v2 (24 docs / 34 queries across 8 categories incl. distractor,
+  answer-absent, boundary-split, duplicate-source) with doc-level nDCG fix;
+  honest label 'local educational retrieval evaluation'.
+- MCP conformance statement written against fetched 2026-07-28 spec pages;
+  interop vs external SDKs explicitly marked untested.
+- provider_smoke.py (opt-in live checks; SKIPPED without credentials);
+  smoke_chapters.py runner (all chapters PASS).
+- Red-team pass v1: three real gaps found & fixed (.env* grep leak; deep-
+  traversal test math; ungated remote MCP tools) + subagent escalation tests.
+- Packaging: version -> 1.0.0 everywhere; wheel contents inspected (no
+  tests/fixtures in wheel); wheel-install venv ran import + 4 CLIs + golden
+  demo + rag flow. CITATION.cff + dependabot.yml added.
+- Release materials: CHECKLIST.md, v1.0.0.md notes, github-settings.md,
+  social-preview.md spec.
+- Final battery re-run clean: ruff/mypy/pytest(439)/evals/chapter-smoke/
+  capstone/wheel.
