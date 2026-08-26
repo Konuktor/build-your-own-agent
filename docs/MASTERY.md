@@ -248,3 +248,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   verifications pass -> full trace export. Deterministic across runs.
 - Real design bug found: VerifiedAgent planned with the executor's LLM,
   silently consuming its first scripted turn — fixed via planner_llm param.
+
+### S19 Capstone — PASS
+- Added: src/byoa/capstone (run_reference_agent) + tests/test_capstone.py +
+  scripts/run_capstone.py; fixture project capstone/.
+- Integrated steps executed offline: instructions -> repo search -> RAG w/
+  citation -> typed plan w/ deps -> subagent delegation -> MCP tool bridge ->
+  edit -> deliberate failing gate (error span) -> repair -> 4 objective
+  verifications pass -> full trace export. Deterministic across runs.
+- Real design bug found: VerifiedAgent planned with the executor's LLM,
+  silently consuming its first scripted turn — fixed via planner_llm param.
