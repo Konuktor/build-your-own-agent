@@ -20,15 +20,14 @@ calls only.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from byoa.config import load_settings                       # noqa: E402
-from byoa.llm import Message, OpenAICompatLLM               # noqa: E402
-from byoa.tools import ToolRegistry, make_tool              # noqa: E402
+from byoa.config import load_settings  # noqa: E402
+from byoa.llm import Message, OpenAICompatLLM  # noqa: E402
+from byoa.tools import ToolRegistry, make_tool  # noqa: E402
 
 
 def skipped(reason: str) -> int:

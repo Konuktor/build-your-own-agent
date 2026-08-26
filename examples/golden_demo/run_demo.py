@@ -12,7 +12,6 @@ the run needs no API key and produces identical output every time.
 
 from __future__ import annotations
 
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -20,9 +19,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from byoa.agent.coding import CodingAgent, CodingAgentConfig          # noqa: E402
-from byoa.llm import FakeLLM, scripted_tool_message                    # noqa: E402
-from byoa.security.permissions import (                                # noqa: E402
+from byoa.agent.coding import CodingAgent, CodingAgentConfig  # noqa: E402
+from byoa.llm import FakeLLM, scripted_tool_message  # noqa: E402
+from byoa.security.permissions import (  # noqa: E402
     GatedToolRegistry,
     PermissionGate,
     Rule,

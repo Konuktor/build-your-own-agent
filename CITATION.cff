@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: Build Your Own Agent
+message: >-
+  If you use this course or its reference implementations in your work,
+  please cite it using this metadata.
+type: software
+authors:
+  - name: Build Your Own Agent contributors
+repository-code: "https://github.com/build-your-own-agent/build-your-own-agent"
+license: Apache-2.0
+date-released: "2026-08-26"
+keywords:
+  - ai-agents
+  - llm
+  - tool-calling
+  - rag
+  - mcp
+  - evaluation

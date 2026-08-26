@@ -19,7 +19,8 @@ Structure:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Any
 
 D = lambda doc_id, title, text, **meta: (doc_id, title, text, meta)  # noqa: E731
 
@@ -124,11 +125,9 @@ DOCS_RAW = [
       team="api"),
 ]
 
-DOCS: dict[str, tuple[str, str, dict[str, str]]] = {
-    doc_id: {"title": title, "text": text, "metadata": meta}
-    for doc_id, title, text, meta in (
-        (d[0], d[1], d[2], d[3]) for d in DOCS_RAW
-    )
+DOCS: dict[str, dict[str, Any]] = {
+    doc_id: {"title": title, "text": text, "metadata": dict(meta)}
+    for doc_id, title, text, meta in DOCS_RAW
 }
 
 
