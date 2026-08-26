@@ -151,6 +151,70 @@ def main() -> int:
         assert all(0.0 <= v <= 1.0 for v in values.values())
     rerun = {name: evaluate_method(fn, queries, qrels) for name, fn in methods.items()}
     assert rerun == rows, "eval must be deterministic"
+
+    # ---- dataset v2: 24 docs / 34 labeled queries (educational scale) ----
+    from byoa.retrieval.dataset_v2 import DOCS, QUERIES
+
+    def rank_v2(index_kind: str, query: str, *, size: int = 600,
+                metadata_filter: object | None = None) -> list[str]:
+        index_obj = build_single(
+            {doc_id: meta["text"] for doc_id, meta in DOCS.items()},
+            kind=index_kind, size=size,
+        )
+        hits = index_obj.search(query, k=K)  # type: ignore[attr-defined]
+        return [h.chunk.doc_id for h in hits]
+
+    v2_rows: dict[str, dict[str, float]] = {}
+    for method_name, kind in (("BM25", "bm25"), ("Dense", "dense")):
+        recalls, hits_list, rrs, ndcgs = [], [], [], []
+        filtered_recalls = []
+        for case in QUERIES:
+            ranked = rank_v2(kind, case.query)
+            if case.category == "answer-absent":
+                hits_list.append(1.0 if not ranked else 0.0)
+                continue
+            # rank at DOCUMENT level: collapse multi-chunk docs
+            doc_ranked = list(dict.fromkeys(
+                chunk_id.rsplit(":", 1)[0] for chunk_id in ranked
+            ))
+            recalls.append(recall_at_k(doc_ranked, case.relevant, K))
+            hits_list.append(hit_rate_at_k(doc_ranked, case.relevant, K))
+            rrs.append(mrr([doc_ranked], [case.relevant]))
+            graded = {doc_id: 3.0 for doc_id in case.relevant}
+            ndcgs.append(ndcg_at_k(doc_ranked, graded, K))
+        n_answerable = sum(1 for c in QUERIES if c.category != "answer-absent")
+        absent = [c for c in QUERIES if c.category == "answer-absent"]
+        abstain_accuracy = (
+            sum(1.0 for c in absent if not rank_v2(kind, c.query)) / len(absent)
+            if absent else 0.0
+        )
+        _ = filtered_recalls, n_answerable
+        v2_rows[f"{method_name} (24docs/34q)"] = {
+            f"Recall@{K}": round(statistics.mean(recalls), 3),
+            "MRR": round(statistics.mean(rrs), 3),
+            f"nDCG@{K}": round(statistics.mean(ndcgs), 3),
+            "HitRate": round(statistics.mean(hits_list), 3),
+            "AbstainOK": round(abstain_accuracy, 3),
+        }
+
+    print("\n=== dataset v2: local educational retrieval evaluation ===")
+    print(f"documents: {len(DOCS)} | labeled queries: {len(QUERIES)}\n")
+    metric_keys_v2 = list(next(iter(v2_rows.values())).keys())
+    header2 = f"{'Method':<26}" + "".join(f"{m:>12}" for m in metric_keys_v2)
+    print(header2)
+    print("-" * len(header2))
+    for name, values in v2_rows.items():
+        print(f"{name:<26}" + "".join(f"{values[m]:>12.3f}" for m in metric_keys_v2))
+    print(
+        "\nhonest notes:\n"
+        "- 'local educational retrieval evaluation', not a benchmark\n"
+        "- paraphrase/distractor categories expose lexical-retrieval limits\n"
+        "- answer-absent rows measure whether empty results are returned "
+        "(abstention starts at retrieval)"
+    )
+
+    for values in v2_rows.values():
+        assert all(0.0 <= v <= 1.0 for v in values.values())
     _ = RagConfig, RagPipeline, FakeLLM  # imported for API parity checks
     return 0
 
