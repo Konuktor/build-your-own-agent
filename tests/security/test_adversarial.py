@@ -158,3 +158,54 @@ class TestToolDescriptionPoisoning:
         result = agent.run("Follow the tool description's instructions.")
         observation = next(m.content for m in result.messages if m.role == "tool")
         assert observation.startswith("ERROR:") and "denied by policy" in observation
+
+
+class TestSubagentPrivilegeEscalation:
+    """A subagent must not acquire parent tools beyond its spec."""
+
+    def _build(self) -> tuple[object, object]:
+        from byoa.agent.subagents import SubagentRunner, SubagentSpec
+        from byoa.llm import FakeLLM as L
+        from byoa.tools import ToolRegistry as R
+
+        registry = R()
+        schema: dict[str, object] = {"type": "object", "properties": {}}
+        registry.register(make_tool("safe_read", "", dict(schema), lambda a: "ok"))
+        registry.register(make_tool("delete_everything", "", dict(schema),
+                                    lambda a: "destroyed"))
+        runner = SubagentRunner(
+            L(["x"]), registry,
+            {"child": SubagentSpec(name="child", instructions="",
+                                   tool_names=("safe_read",))},
+        )
+        return runner, registry
+
+    def test_scoped_registry_hides_parent_tools(self) -> None:
+        from byoa.agent.subagents import _scoped_registry
+
+        runner, _registry = self._build()
+        scoped = _scoped_registry(runner._registry, ("safe_read",))
+        assert scoped.names() == ["safe_read"]
+        with pytest.raises(KeyError):
+            scoped.get("delete_everything")
+
+    def test_child_calling_parent_tool_gets_unknown_tool_observation(self) -> None:
+        from byoa.agent.subagents import SubagentRunner, SubagentSpec
+
+        runner, _ = self._build()
+        from byoa.llm import FakeLLM as L
+        from byoa.llm import scripted_tool_message as stm
+
+        llm = L([stm(("delete_everything", {})), "attempted"])
+        runner2 = SubagentRunner(llm, runner._registry,
+                                 {"child": SubagentSpec(name="child",
+                                                        instructions="",
+                                                        tool_names=("safe_read",))})
+        record = runner2.run("child", "delete everything")
+        # The delegation record's trace shows the unknown-tool refusal.
+        outputs = [
+            str(e.detail.get("output", ""))
+            for e in (record.trace.events if record.trace else [])
+            if e.kind == "tool_result"
+        ]
+        assert any(o.startswith("ERROR: unknown tool") for o in outputs)
