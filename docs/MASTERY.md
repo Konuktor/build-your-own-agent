@@ -23,7 +23,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 13 Permissions / HITL            | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 14 Tracing + Observability       | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 15 Evaluation Framework          | ✅    | ✅             | ✅    | ✅    | ⚠️   | ✅  |
-| 16 Agent Security                | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 16 Agent Security                | ✅    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 17 Sandboxing                    | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 18 Cost/Latency/Caching/Budgets  | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 19 ReferenceAgent Capstone       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -204,5 +204,15 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   1) .env.production readable via grep (protected patterns now glob .env.*,
      enforced in resolve AND grep content scan)
   2) untrusted MCP tools executed without gate (test now proves the Section-13
+     permission gate blocks bridged read_env before execution).
+- Gate: pytest(415)/ruff/mypy green.
+
+### S16 Agent Security — PASS
+- Added tests/security/ adversarial suite (15 threat rows in
+  docs/architecture/security.md, each mapped to attacking tests).
+- REAL vulnerabilities found & fixed by this suite:
+  1) .env.production readable via grep (protected patterns now glob .env.*,
+     enforced in resolve AND grep content scan)
+  2) untrusted MCP tools executed without gate (test proves the Section-13
      permission gate blocks bridged read_env before execution).
 - Gate: pytest(415)/ruff/mypy green.
