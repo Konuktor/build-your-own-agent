@@ -1,18 +1,69 @@
 # Build Your Own Agent
 
-**Build the AI tools everyone uses — from first principles.**
+**Build the AI systems everyone uses — from first principles.**
+
+No framework magic. No hidden orchestration. Every mechanism — tool calling,
+the agent loop, RAG, MCP, permissions, evals — implemented by hand,
+deterministically tested, and runnable **without an API key**.
 
 ```text
-LLM call → tool calling → agent loop → context engineering →
-coding agent → planning & verification → memory → RAG →
-deep research → browser agent
+LLM → Tools → Agent Loop → Context → Coding Agent → Memory + RAG
+    → Deep Research → Browser Agent → MCP → Subagents
+    → Permissions + Tracing + Evals → Reference Agent
 ```
 
-An open-source, executable course: every concept is learned by implementing
-it yourself, in a repository where all chapters run offline and every line of
-agent infrastructure is testable without an API key.
+```mermaid
+flowchart LR
+    A[LLM] --> B[Tools]
+    B --> C[Agent Loop]
+    C --> D[Context]
+    D --> E[Coding Agent]
+    E --> F[Memory + RAG]
+    F --> G[Deep Research]
+    G --> H[Browser]
+    H --> I[MCP]
+    I --> J[Subagents]
+    J --> K[Security + Evals]
+    K --> L[[Reference Agent]]
+```
 
----
+## Quick start — 60 seconds, zero credentials
+
+```bash
+git clone https://github.com/build-your-own-agent/build-your-own-agent.git
+cd build-your-own-agent
+
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+
+# the golden demo: a coding agent finds and fixes a bug, fully offline
+python examples/golden_demo/run_demo.py
+```
+
+Expected output (real, generated — see
+[examples/golden_demo/EXPECTED_OUTPUT.txt](examples/golden_demo/EXPECTED_OUTPUT.txt)):
+
+```text
+[plan] inspect calculator implementation; fix divide() ...
+[search] grep 'def divide'
+[read]  calc.py
+[edit]  calc.py
+[test]  pytest
+[verify] PASS (exit 0)
+...
+Task completed in 8 steps.
+```
+
+## What you will build
+
+✅ Tool-calling runtime · ✅ autonomous agent loop with runaway protection ·
+✅ context engine · ✅ coding agent · ✅ planning + verification gates ·
+✅ persistent memory · ✅ RAG pipeline (BM25 + embeddings + fusion) ·
+✅ deep-research agent with citation firewall · ✅ browser agent ·
+✅ MCP client & server (`2026-07-28`) · ✅ subagents & parallelism ·
+✅ permission system · ✅ hierarchical tracing · ✅ evaluation harness ·
+✅ integrated **Reference Agent** capstone.
+
 
 ## What this is
 
