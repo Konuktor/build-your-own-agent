@@ -25,7 +25,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 15 Evaluation Framework          | ✅    | ✅             | ✅    | ✅    | ⚠️   | ✅  |
 | 16 Agent Security                | ✅    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 17 Sandboxing                    | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
-| 18 Cost/Latency/Caching/Budgets  | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 18 Cost/Latency/Caching/Budgets  | ✅    | ✅             | ✅    | ⚠️    | ⚠️   | ✅  |
 | 19 ReferenceAgent Capstone       | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 
 ## Baseline recorded at start of mastery pass
@@ -227,3 +227,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   machines — removed with explanatory comment.
 - Docs note: full sandbox chapter prose lands in docs rewrite pass (⚠️).
 - Gate: pytest(422)/ruff/mypy green.
+
+### S18 Budgets/Caching — PASS
+- Added: src/byoa/budget (RunBudget on 5 axes, BudgetTracker w/ injected
+  clock + snapshot; CompletionCache refusing temperature!=0 hits;
+  SearchResultCache with TTL clock; documented never-cache-tool-results
+  policy pinned by test). AgentLoop integration: budget_tracker emits
+  'budget_exceeded' stop reason pre-turn using real usage accumulation.
+- Real bug found: usage was only recorded when a tracer span existed —
+  recording moved out of the span guard.
+- Docs note: economics prose lands in docs rewrite pass (⚠️).
