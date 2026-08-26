@@ -36,6 +36,7 @@ dev = [
 byoa-chat = "byoa.cli.chat:main"
 byoa-agent = "byoa.cli.coding_agent:main"
 byoa-rag = "byoa.cli.byoa_rag:main"
+byoa-trace = "byoa.cli.byoa_trace:main"
 
 [project.urls]
 Homepage = "https://github.com/build-your-own-agent/build-your-own-agent"

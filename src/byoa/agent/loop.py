@@ -63,7 +63,9 @@ class AgentLoop:
         limits: RunLimits | None = None,
         should_cancel: CancelCheck | None = None,
         clock: Callable[[], float] | None = None,
+        tracer: Any | None = None,
     ) -> None:
+        self.tracer = tracer
         self.llm = llm
         self.tools = tools
         self.system_message = system(system_prompt)
@@ -85,11 +87,21 @@ class AgentLoop:
         limits = self.limits
         budget = BudgetState(started_at=self.clock())
         trace = Trace()
+        tracer_run = getattr(self, "tracer", None)
+        agent_span = (
+            tracer_run.start("agent-run", kind="agent", task=task[:120])
+            if tracer_run is not None
+            else None
+        )
         messages: list[Message] = [self.system_message] + list(history or []) + [user(task)]
         schemas = self.tools.schemas()
 
         for turn in range(1, limits.max_turns + 1):
             cancel_reason = self._pre_turn_checks(budget)
+            if cancel_reason is not None and tracer_run is not None and agent_span is not None:
+                agent_span.set_attribute("stop_reason", cancel_reason)
+                agent_span.end()
+                (tracer_run or _NullTracer()).pop_open(agent_span)
             if cancel_reason is not None:
                 return self._finish(
                     messages, trace, cancel_reason, turn, output="(stopped by runtime guard)"
@@ -100,16 +112,43 @@ class AgentLoop:
             if self.on_event:
                 self.on_event(trace.events[-1])
 
-            response = self.llm.complete(
-                request_messages,
-                tools=schemas,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
+            model_span = (
+                tracer_run.start(f"model:{type(self.llm).__name__}", kind="model",
+                                 turn=turn) if tracer_run else None
             )
+            try:
+                response = self.llm.complete(
+                    request_messages,
+                    tools=schemas,
+                    temperature=self.temperature,
+                    max_tokens=self.max_tokens,
+                )
+            except Exception as exc:
+                if model_span is not None:
+                    model_span.record_exception(exc)
+                    model_span.end()
+                    (tracer_run or _NullTracer()).pop_open(model_span)
+                if tracer_run is not None and agent_span is not None:
+                    agent_span.record_exception(exc)
+                    agent_span.end()
+                    tracer_run.pop_open(agent_span)
+                raise
+            if model_span is not None:
+                usage = getattr(response, "usage", None)
+                if usage is not None:
+                    model_span.set_attribute("input_tokens", usage.input_tokens)
+                    model_span.set_attribute("output_tokens", usage.output_tokens)
+                model_span.set_status("ok")
+                model_span.end()
+                (tracer_run or _NullTracer()).pop_open(model_span)
             assistant_message = response.message
             messages.append(assistant_message)
 
             if not assistant_message.tool_calls:
+                if tracer_run is not None and agent_span is not None:
+                    agent_span.set_attribute("stop_reason", "completed")
+                    agent_span.end()
+                    (tracer_run or _NullTracer()).pop_open(agent_span)
                 trace.add("final", turn, output=assistant_message.text())
                 if self.on_event:
                     self.on_event(trace.events[-1])
@@ -122,7 +161,8 @@ class AgentLoop:
                 )
 
             stop_after_batch = self._execute_tool_calls(
-                assistant_message.tool_calls, turn, budget, trace, messages
+                assistant_message.tool_calls, turn, budget, trace, messages,
+                tracer=tracer_run,
             )
             if stop_after_batch is not None:
                 return self._finish(messages, trace, stop_after_batch, turn)
@@ -133,6 +173,10 @@ class AgentLoop:
             "",
         )
         fallback = last_text or "(no final answer produced before max_turns)"
+        if getattr(self, "tracer", None) is not None and agent_span is not None:
+            agent_span.set_attribute("stop_reason", "max_turns")
+            agent_span.end()
+            (tracer_run or _NullTracer()).pop_open(agent_span)
         return self._finish(
             messages, trace, "max_turns", limits.max_turns, output_override=fallback
         )
@@ -171,6 +215,8 @@ class AgentLoop:
         budget: BudgetState,
         trace: Any,
         messages: list[Message],
+        *,
+        tracer: Any | None = None,
     ) -> StopReason | None:
         """Run one batch of tool calls; returns a stop reason or None."""
         from byoa.tools.base import ToolResult
@@ -186,9 +232,25 @@ class AgentLoop:
         else:
             truncated_note = ""
 
-        results: list[ToolResult] = self.tools.execute_many(
-            [(c.name, c.arguments) for c in batch]
-        )
+        if tracer is None:
+            results: list[ToolResult] = self.tools.execute_many(
+                [(c.name, c.arguments) for c in batch]
+            )
+        else:
+            results = []
+            for call in batch:
+                tool_span = tracer.start(
+                    f"tool:{call.name}", kind="tool",
+                    arguments=repr(call.arguments)[:200],
+                )
+                single = self.tools.execute_many([(call.name, call.arguments)])
+                outcome = single[0]
+                tool_span.set_attribute("kind", outcome.kind)
+                if not outcome.ok:
+                    tool_span.set_status("error")
+                tool_span.end()
+                tracer.pop_open(tool_span)
+                results.append(outcome)
         for call, result in zip(batch, results, strict=True):
             budget.tool_calls_used += 1
             trace.add("tool_call", turn, name=call.name, arguments=call.arguments)
@@ -255,6 +317,12 @@ class AgentLoop:
             trace=trace,
             messages=messages,
         )
+
+
+class _NullTracer:
+    @staticmethod
+    def pop_open(_handle: object) -> None:
+        return None
 
 
 def _leading_system(messages: Sequence[Message]) -> int:
