@@ -105,7 +105,7 @@ class AgentLoop:
                 violation = self.budget_tracker.violation()
                 if violation is not None and agent_span is not None:
                     pass
-                cancel_reason = (
+                cancel_reason: StopReason | None = (
                     "budget_exceeded" if violation is not None else None
                 )
                 if cancel_reason is not None and tracer_run is not None and agent_span is not None:
