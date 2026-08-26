@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .dom import Element, PageState, parse_page
+from .drivers import StaleElementError
 
 SNAPSHOT_JS = """
 () => {
@@ -62,6 +63,8 @@ class PlaywrightDriver:
         self._browser: Any = None
         self._page: Any = None
         self._html_cache = ""
+        self._epoch = 0
+        self._history: list[str] = []
 
     def __enter__(self) -> PlaywrightDriver:
         from playwright.sync_api import sync_playwright
@@ -89,17 +92,33 @@ class PlaywrightDriver:
     def open(self, url: str) -> PageState:
         if self._page is None:
             raise PlaywrightUnavailable("use 'with PlaywrightDriver() as driver:'")
+        if self._page.url not in ("about:blank",) :
+            self._history.append(self._page.url)
         response = self._page.goto(url, wait_until="domcontentloaded", timeout=30_000)
         final_url = response.url if response else url
         html = self._page.content()
         self._html_cache = html
-        return self._build_state(final_url)
+        self._epoch += 1
+        return self._build_state(final_url, epoch=self._epoch)
 
     def state(self) -> PageState:
         if self._page is None:
             raise PlaywrightUnavailable("no open page")
         self._html_cache = self._page.content()
-        return self._build_state(self._page.url)
+        return self._build_state(self._page.url, epoch=self._epoch)
+
+    def back(self) -> PageState:
+        if self._page is None:
+            raise PlaywrightUnavailable("no open page")
+        self._page.go_back(wait_until="domcontentloaded")
+        self._epoch += 1
+        return self.state()
+
+    def wait(self, *, timeout_ms: int = 1000) -> str:
+        if self._page is None:
+            raise PlaywrightUnavailable("no open page")
+        self._page.wait_for_timeout(timeout_ms)
+        return f"waited {timeout_ms}ms"
 
     @property
     def current_url(self) -> str:
@@ -107,7 +126,8 @@ class PlaywrightDriver:
             raise PlaywrightUnavailable("no open page")
         return self._page.url
 
-    def click(self, ref: str) -> str:
+    def click(self, ref: str, *, expected_epoch: int | None = None) -> str:
+        self._check_epoch(expected_epoch)
         element = self._find(ref)
         locator = self._locator_for(element)
         if locator is None:
@@ -119,7 +139,10 @@ class PlaywrightDriver:
         except Exception as exc:  # playwright errors become observations
             return f"ERROR: click failed: {exc}"
 
-    def type_text(self, ref: str, text: str) -> str:
+    def type_text(
+        self, ref: str, text: str, *, expected_epoch: int | None = None
+    ) -> str:
+        self._check_epoch(expected_epoch)
         element = self._find(ref)
         if element.tag not in {"input", "textarea"}:
             return f"ERROR: {ref} is not an input field"
@@ -132,9 +155,29 @@ class PlaywrightDriver:
         except Exception as exc:
             return f"ERROR: typing failed: {exc}"
 
+    def extract_text(
+        self, ref: str | None = None, *, expected_epoch: int | None = None
+    ) -> str:
+        if expected_epoch is not None and expected_epoch != self._epoch:
+            raise StaleElementError(
+                f"observation epoch {expected_epoch} stale "
+                f"(current {self._epoch})"
+            )
+        if ref is None:
+            return self.state().text
+        element = self._find(ref)
+        return element.name or self.state().text
+
+    def _check_epoch(self, expected_epoch: int | None) -> None:
+        if expected_epoch is not None and expected_epoch != self._epoch:
+            raise StaleElementError(
+                f"observation epoch {expected_epoch} stale "
+                f"(current {self._epoch}); re-observe before acting"
+            )
+
     # -- internals ---------------------------------------------------------
 
-    def _build_state(self, url: str) -> PageState:
+    def _build_state(self, url: str, *, epoch: int = 0) -> PageState:
         snapshot = self._page.evaluate(SNAPSHOT_JS)
         parsed = parse_page(self._html_cache, url)
 
@@ -173,6 +216,7 @@ class PlaywrightDriver:
             text=snapshot.get("text", ""),
             elements=elements,
             forms=parsed.forms,
+            epoch=epoch,
         )
 
     def _find(self, ref: str) -> Element:

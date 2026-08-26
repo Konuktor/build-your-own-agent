@@ -53,11 +53,16 @@ class FormInfo:
 
 @dataclass
 class PageState:
+    """One observation of a page. ``epoch`` increments on every navigation so
+    stale element references can be detected explicitly instead of silently
+    addressing whatever now occupies that slot."""
+
     url: str
     title: str
     text: str
     elements: list[Element]
     forms: dict[str, FormInfo]
+    epoch: int = 0
 
     def render_for_model(self, *, max_text_chars: int = 1200) -> str:
         lines = [f"URL: {self.url}", f"Title: {self.title}", "", self.text[:max_text_chars]]
@@ -235,7 +240,7 @@ class _DomBuilder(HTMLParser):
                 target.attributes["__capture"] = ""
 
 
-def parse_page(html: str, url: str) -> PageState:
+def parse_page(html: str, url: str, *, epoch: int = 0) -> PageState:
     builder = _DomBuilder()
     builder.feed(html)
     builder.close()
@@ -253,6 +258,7 @@ def parse_page(html: str, url: str) -> PageState:
         text="\n".join(builder.text_parts),
         elements=elements,
         forms=builder.forms,
+        epoch=epoch,
     )
 
 

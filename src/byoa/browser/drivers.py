@@ -23,11 +23,23 @@ class DriverError(Exception):
     pass
 
 
+class StaleElementError(DriverError):
+    """A ref from an older observation was used after the page changed."""
+
+
 class BrowserDriver(Protocol):
     def open(self, url: str) -> PageState: ...
     def state(self) -> PageState: ...
-    def click(self, ref: str) -> str: ...
-    def type_text(self, ref: str, text: str) -> str: ...
+    def click(self, ref: str, *, expected_epoch: int | None = None) -> str: ...
+    def type_text(
+        self, ref: str, text: str, *, expected_epoch: int | None = None
+    ) -> str: ...
+    def extract_text(
+        self, ref: str | None = None, *, expected_epoch: int | None = None
+    ) -> str: ...
+    def back(self) -> PageState: ...
+    def wait(self, *, timeout_ms: int = 0) -> str: ...
+
     @property
     def current_url(self) -> str: ...
 
@@ -51,13 +63,20 @@ def _fetch_html(url: str, *, timeout_s: float = 15.0) -> tuple[str, str]:
 
 @dataclass
 class StaticDriver:
-    """Deterministic browser for local fixtures and tests."""
+    """Deterministic browser for local fixtures and tests.
+
+    Honest limitations: JavaScript does NOT execute (script tags are parsed
+    out), forms submit as GET requests, and 'wait' returns immediately.
+    Dynamic-content testing requires PlaywrightDriver.
+    """
 
     start_url: str | None = None
 
     def __post_init__(self) -> None:
         self._state: PageState | None = None
         self._typed_values: dict[str, str] = {}  # ref -> typed text
+        self._epoch = 0
+        self._history: list[str] = []
         if self.start_url:
             self.open(self.start_url)
 
@@ -65,9 +84,26 @@ class StaticDriver:
 
     def open(self, url: str) -> PageState:
         final_url, html = _fetch_html(url)
+        if self._state is not None:
+            self._history.append(self._state.url)
+        self._epoch += 1
         self._typed_values = {}
-        self._state = parse_page(html, final_url)
+        self._state = parse_page(html, final_url, epoch=self._epoch)
         return self._state
+
+    def back(self) -> PageState:
+        if not self._history:
+            raise DriverError("no history to go back to")
+        previous = self._history.pop()
+        final_url, html = _fetch_html(previous)
+        self._epoch += 1
+        self._typed_values = {}
+        self._state = parse_page(html, final_url, epoch=self._epoch)
+        return self._state
+
+    def wait(self, *, timeout_ms: int = 0) -> str:
+        """Static pages need no settling; kept for protocol parity."""
+        return f"waited {timeout_ms}ms (static driver: immediate)"
 
     def state(self) -> PageState:
         if self._state is None:
@@ -78,8 +114,8 @@ class StaticDriver:
     def current_url(self) -> str:
         return self.state().url
 
-    def click(self, ref: str) -> str:
-        element = self._find(ref)
+    def click(self, ref: str, *, expected_epoch: int | None = None) -> str:
+        element = self._find(ref, expected_epoch=expected_epoch)
         if element.tag == "a" and element.href:
             resolved = urllib.parse.urljoin(self.current_url, element.href)
             self.open(resolved)
@@ -88,17 +124,31 @@ class StaticDriver:
             return self._submit_form(element)
         return f"clicked {ref} (no navigation)"
 
-    def type_text(self, ref: str, text: str) -> str:
-        element = self._find(ref)
+    def type_text(self, ref: str, text: str, *, expected_epoch: int | None = None) -> str:
+        element = self._find(ref, expected_epoch=expected_epoch)
         if element.tag not in {"input", "textarea"}:
             return f"ERROR: {ref} is not an input field"
         self._typed_values[ref] = text
         return f"typed into {element.attributes.get('name', ref)}"
 
+    def extract_text(self, ref: str | None = None, *, expected_epoch: int | None = None) -> str:
+        if ref is None:
+            return self.state().text
+        element = self._find(ref, expected_epoch=expected_epoch)
+        if element.name:
+            return element.name
+        return self.state().text
+
     # -- internals ---------------------------------------------------------
 
-    def _find(self, ref: str) -> Element:
-        for element in self.state().elements:
+    def _find(self, ref: str, *, expected_epoch: int | None = None) -> Element:
+        current = self.state()
+        if expected_epoch is not None and expected_epoch != current.epoch:
+            raise StaleElementError(
+                f"observation epoch {expected_epoch} is stale "
+                f"(current epoch {current.epoch}); re-observe before acting"
+            )
+        for element in current.elements:
             if element.ref == ref:
                 return element
         raise DriverError(f"unknown element ref {ref!r}")
@@ -156,4 +206,9 @@ class StaticDriver:
             return None
 
 
-__all__ = ["BrowserDriver", "DriverError", "StaticDriver"]
+__all__ = [
+    "BrowserDriver",
+    "DriverError",
+    "StaleElementError",
+    "StaticDriver",
+]

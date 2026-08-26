@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head><title>Acme — Live status</title></head>
+<body>
+<h1>Live status</h1>
+<p>Base content rendered immediately.</p>
+<script>
+  setTimeout(function () {
+    var p = document.createElement("p");
+    p.id = "late";
+    p.textContent = "Delayed element: BUILD-77 green";
+    document.body.appendChild(p);
+    var btn = document.createElement("button");
+    btn.textContent = "Refresh status";
+    document.body.appendChild(btn);
+  }, 300);
+</script>
+</body>
+</html>

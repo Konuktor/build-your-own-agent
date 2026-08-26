@@ -87,3 +87,43 @@ credentials → submit → read the API key from the dashboard → answer done.
 ## Next
 
 See ROADMAP.md for what v0.2+ adds (vision, subagents, MCP, evals).
+
+---
+
+## 7. Deepening: stale refs, richer actions, risk classes, dynamic pages
+
+### 7.1 The observation→action epoch contract
+
+Every `PageState` carries an `epoch` that increments on each navigation.
+Actions accept `expected_epoch=`; a mismatch raises `StaleElementError`
+("observation stale — re-observe") instead of silently clicking whatever now
+occupies `[eN]`. The agent always re-observes before acting, so its own loop
+is safe; the guard protects hosts/tests that hold old states.
+
+### 7.2 Full action set
+
+| Action | Risk class (for permission gates) |
+|---|---|
+| extract, wait, done | `read_only` |
+| navigate, click, type, back | `state_changing` |
+
+Destructive semantics (e.g. submitting a *delete* form) are a policy layer
+on top of click — drivers cannot know intent. Chapter 13 builds gates on
+this vocabulary.
+
+### 7.3 Dynamic content
+
+- `StaticDriver`: JS never executes (`setTimeout` bodies are parsed out) —
+  tested as a documented boundary.
+- `PlaywrightDriver`: real Chromium; fixture `dynamic.html` renders an
+  element after 300ms; the test waits for `#late` and finds
+  "BUILD-77 green". Skips cleanly without the browser extra.
+
+### 7.4 Similar-button fixtures
+
+`similar.html` has three identically-labeled buttons; refs stay distinct and
+only the in-form submit navigates.
+
+```bash
+pytest tests/test_browser.py tests/test_browser_deep.py tests/test_browser_playwright.py
+```
