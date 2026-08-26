@@ -17,7 +17,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 07 RAG                           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 08 Deep Research                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 09 Browser Agent                 | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
-| 10 MCP From Scratch              | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 10 MCP From Scratch              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 11 Subagents + Handoffs          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 12 Parallel Agents               | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 13 Permissions / HITL            | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -144,3 +144,15 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   extract/back/wait) verified on real Chromium.
 - Gate: pytest(316)/ruff/mypy green incl. browser suite (34 tests, dynamic
   tests run where Chromium installed, skip cleanly otherwise).
+
+### S10 MCP — PASS
+- Research: fetched official spec pages (transports, patterns, MRTR,
+  server/discover, tools/resources/prompts, Streamable HTTP) for revision
+  2026-07-28; implementation matches current normative surface (stateless
+  core, _meta, discover, MRTR, mirrored headers, base64 sentinel).
+- Added: src/byoa/mcp/{messages,server,client,stdio,http}.py; chapter 10;
+  docs/architecture/mcp.md.
+- Tests: message layer, dispatch (incl. tampered requestState rejection),
+  in-process client MRTR, stdio subprocess E2E (discover→call→MRTR→shutdown),
+  HTTP contract E2E (header matrix incl. -32020/-32601/405/403/base64).
+- E2E executed: both transports run real processes/sockets locally.
