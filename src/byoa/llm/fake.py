@@ -13,6 +13,9 @@ Script items (all coerced internally):
 - ``{"tool_calls": [...], "content": ...}`` dict form
 - :class:`ScriptedStream`         deterministic stream chunking
 - an ``Exception`` instance       raised when the turn is reached (error paths)
+- a zero-arg callable             invoked at turn time; return value becomes
+                                  the text (enables barrier-synchronized
+                                  concurrency tests), may raise
 
 Every request is recorded for assertions; usage is accumulated across turns.
 """
@@ -20,7 +23,7 @@ Every request is recorded for assertions; usage is accumulated across turns.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Union
 
@@ -37,6 +40,7 @@ ScriptItem = Union[
     list[Any],
     Exception,
     "ScriptedStream",
+    Callable[[], str],
 ]
 
 
@@ -62,9 +66,12 @@ class ScriptedStream:
     finish_reason: str = "stop"
 
 
-def _coerce(item: ScriptItem) -> Message | ScriptedStream | Exception:
+def _coerce(item: ScriptItem) -> Message | ScriptedStream | Exception | _LazyCall:
     if isinstance(item, (Message, ScriptedStream, Exception)):
         return item
+    if callable(item):
+        # Dynamic item: evaluated lazily at replay time.
+        return _LazyCall(item)
     if isinstance(item, str):
         return Message(role="assistant", content=item)
     if isinstance(item, tuple):
@@ -90,6 +97,18 @@ def scripted_tool_message(
         for name, args in calls
     ]
     return Message(role="assistant", content=content, tool_calls=tool_calls)
+
+
+class _LazyCall:
+    def __init__(self, fn: Callable[[], str]) -> None:
+        self.fn = fn
+
+    def resolve(self) -> Message | Exception:
+        try:
+            outcome = self.fn()
+        except Exception as exc:  # noqa: BLE001 - test-injected failure
+            return exc
+        return Message(role="assistant", content=str(outcome))
 
 
 class FakeLLM(LLM):
@@ -118,6 +137,13 @@ class FakeLLM(LLM):
         item = self._script[self._index]
         self._index += 1
 
+        while isinstance(item, _LazyCall):
+            resolved = item.resolve()
+            if isinstance(resolved, Exception):
+                raise resolved
+            item = resolved
+            if isinstance(item, ScriptedStream):
+                break
         if isinstance(item, Exception):
             raise item
 
