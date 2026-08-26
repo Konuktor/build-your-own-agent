@@ -21,7 +21,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 11 Subagents + Handoffs          | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 12 Parallel Agents               | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 13 Permissions / HITL            | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
-| 14 Tracing + Observability       | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 14 Tracing + Observability       | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 15 Evaluation Framework          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 16 Agent Security                | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 17 Sandboxing                    | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -175,3 +175,12 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   ACTION_RISK vocabulary shared.
 - Docs note: full chapter prose lands in the docs rewrite pass (⚠️).
 - Gate: pytest(371)/ruff/mypy green.
+
+### S14 Tracing — PASS
+- Added: byoa/trace Tracer/Span/SpanHandle (kinds agent/model/tool/handoff/
+  guardrail/custom; wall+mono timing via injectable clock; ok/error/cancelled
+  statuses; secret-key scrubbing); AgentLoop integration (agent-run root,
+  per-request model spans w/ token usage, per-call tool spans w/ error status);
+  JSON export/import; byoa-trace CLI (show tree + summary).
+- Docs note: observability prose lands in docs rewrite pass (⚠️).
+- Gate: pytest(380)/ruff/mypy green.
