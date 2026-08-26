@@ -132,7 +132,7 @@ class TestFabricationResistance:
         agent, _llm = build_agent(self.script)  # type: ignore[arg-type]
         report = agent.run("rate limits")
         source_ids = {s.source_id for s in report.sources}
-        body = report.markdown.split("## Sources", 1)[0]
+        body = report.markdown.split("\n## Sources\n", 1)[0]
         cited = find_citations(body)
         assert cited and cited <= source_ids
 

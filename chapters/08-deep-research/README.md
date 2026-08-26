@@ -78,3 +78,52 @@ trace, and the run ends in an explicit "insufficient evidence" report.
 ## Next
 
 Chapter 09 — agents that act on the live web: browser automation.
+
+---
+
+## 7. Deepening: source metadata, statuses, contradictions, SSRF
+
+### 7.1 Richer provenance
+
+- `Source` now carries `retrieved_at` and a 16-char content `hash`.
+- `Evidence` records the **query that found it** — post-mortems can trace
+  which search wording produced which quote.
+
+### 7.2 Claim statuses (data, not vibes)
+
+Synthesis parses a mechanical status per claim:
+`supported | partially_supported | contradicted` (`unsupported` is never
+accepted from the model — unsupported statements simply have no evidence ids
+and are dropped). Invalid labels fall back to `supported`.
+
+### 7.3 Contradictions are surfaced, not averaged
+
+Contradicted claims move to an explicit report section:
+
+```markdown
+### Sources disagree
+- Sources disagree about: All plans share one unlimited quota.
+  (claim cites E2; opposing: E1)
+```
+
+### 7.4 Live fetching with SSRF guards (opt-in)
+
+`SafeHttpFetcher` resolves DNS *before* connecting and refuses loopback,
+private, link-local, reserved ranges and non-http(s) schemes — closing the
+cloud-metadata/localhost attack path. Tests mock `getaddrinfo`, so CI stays
+network-free. Honest boundary: production also needs redirect re-validation
+and DNS-rebinding defenses.
+
+### 7.5 Eval matrix
+
+`tests/test_research_deep.py` covers: easy-supported answer, conflicting
+sources, duplicate sources, missing answer (explicit insufficiency),
+malicious source (poison quoted? no → insufficient), fabricated citation
+attempt (dropped), plus provenance-validator regression.
+
+### Run
+
+```bash
+pytest tests/test_research_deep.py tests/test_research_pipeline.py
+python chapters/08-deep-research/final.py --fabricate   # unchanged demo still passes
+```

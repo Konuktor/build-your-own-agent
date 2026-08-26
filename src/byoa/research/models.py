@@ -14,8 +14,22 @@ That is how the pipeline makes fabrication structurally hard.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import time
 from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class ClaimStatus(StrEnum):
+    SUPPORTED = "supported"
+    PARTIALLY_SUPPORTED = "partially_supported"
+    UNSUPPORTED = "unsupported"
+    CONTRADICTED = "contradicted"
+
+
+def content_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -24,13 +38,18 @@ class Source:
     title: str
     url: str
     text: str
+    retrieved_at: float = field(default_factory=time.time)
+    hash: str = ""
 
 
 @dataclass(frozen=True)
 class Evidence:
+    """An exact supporting span plus the query that surfaced it."""
+
     evidence_id: str  # "E1", ...
     source_id: str
     quote: str
+    query: str = ""
 
 
 @dataclass(frozen=True)
@@ -38,6 +57,8 @@ class Claim:
     claim_id: str  # "C1", ...
     statement: str
     evidence_ids: tuple[str, ...]
+    status: ClaimStatus = ClaimStatus.SUPPORTED
+    conflicting_evidence: tuple[str, ...] = ()
 
 
 @dataclass
@@ -113,7 +134,7 @@ def validate_citations(report: ResearchReport) -> list[str]:
     The generated Sources section is excluded: every line there legitimately
     starts with a [Sn] marker.
     """
-    body = report.markdown.split("## Sources", 1)[0]
+    body = report.markdown.split("\n## Sources\n", 1)[0]
     source_ids = {s.source_id for s in report.sources}
     return sorted(find_citations(body) - source_ids)
 

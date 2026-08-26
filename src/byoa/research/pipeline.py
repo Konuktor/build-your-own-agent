@@ -25,9 +25,11 @@ from byoa.retrieval.chunking import chunk_text
 
 from .models import (
     Claim,
+    ClaimStatus,
     Evidence,
     ResearchReport,
     Source,
+    content_hash,
     find_citations,
     normalize_ws,
     quote_in_source,
@@ -116,10 +118,14 @@ Passages:
 CLAIMS_PROMPT = """\
 You are synthesizing research claims. Using ONLY the quoted evidence below, \
 write 1-4 atomic factual claims that help answer the question. Each claim \
-must cite the evidence ids it relies on.
+must cite the evidence ids it relies on. If two pieces of evidence disagree, \
+mark the claim "contradicted" and list the opposing evidence ids in \
+"conflicting_with". Status must be one of: supported, partially_supported, \
+contradicted. Never use "unsupported".
 
 Reply with ONLY a JSON array:
-[{{"statement": "...", "evidence_ids": ["E1", "E2"]}}, ...]
+[{{"statement": "...", "evidence_ids": ["E1"], "status": "supported",
+   "conflicting_with": []}}, ...]
 
 Question: {question}
 
@@ -175,7 +181,11 @@ class DeepResearchAgent:
                     continue
                 title, text = fetched
                 source = Source(
-                    source_id=f"S{counter}", title=title, url=result.url, text=text
+                    source_id=f"S{counter}",
+                    title=title,
+                    url=result.url,
+                    text=text,
+                    hash=content_hash(text),
                 )
                 sources_by_url[result.url] = source
                 trace.fetched_urls.append(result.url)
@@ -184,7 +194,7 @@ class DeepResearchAgent:
                     return list(sources_by_url.values())
         return list(sources_by_url.values())
 
-    def build_passages(self, sources: list[Source]) -> list[Passage]:
+    def build_passages(self, sources: list[Source], *, query: str = "") -> list[Passage]:
         passages: list[Passage] = []
         flat_index = 0
         for source in sources:
@@ -200,8 +210,14 @@ class DeepResearchAgent:
         return passages
 
     def extract_evidence(
-        self, question: str, passages: list[Passage], trace: ResearchTrace
+        self,
+        question: str,
+        passages: list[Passage],
+        trace: ResearchTrace,
+        *,
+        query: str = "",
     ) -> list[Evidence]:
+        _extract_query = query
         if not passages:
             return []
         listing = "\n".join(f"[{p.label}] ({p.source.source_id}) {p.text}" for p in passages)
@@ -236,6 +252,7 @@ class DeepResearchAgent:
                     evidence_id=f"E{len(evidence) + 1}",
                     source_id=passage.source.source_id,
                     quote=quote,
+                    query=_extract_query,
                 )
             )
         return evidence
@@ -258,10 +275,23 @@ class DeepResearchAgent:
         for item in items[:6]:
             statement = str(item.get("statement", "")).strip()
             ids = tuple(str(i) for i in item.get("evidence_ids", []) if str(i) in valid_ids)
+            raw_status = str(item.get("status", "supported")).lower()
+            status = _safe_status(raw_status)
+            conflicts = tuple(
+                str(i) for i in item.get("conflicting_with", []) if str(i) in valid_ids
+            )
             if not statement or not ids:
                 continue
+            if status is None:
+                status = ClaimStatus.SUPPORTED
             claims.append(
-                Claim(claim_id=f"C{len(claims) + 1}", statement=statement, evidence_ids=ids)
+                Claim(
+                    claim_id=f"C{len(claims) + 1}",
+                    statement=statement,
+                    evidence_ids=ids,
+                    status=status,
+                    conflicting_evidence=conflicts,
+                )
             )
         _ = trace  # reserved for future claim-level drops
         return claims
@@ -281,7 +311,16 @@ class DeepResearchAgent:
         """
         evidence_by_id = {e.evidence_id: e for e in evidence}
         lines = [f"## Answer: {question}", ""]
+        disagreements: list[str] = []
         for claim in claims:
+            if claim.status is ClaimStatus.CONTRADICTED or claim.conflicting_evidence:
+                opposing = ", ".join(claim.conflicting_evidence) or "(see evidence)"
+                disagreements.append(
+                    f"- Sources disagree about: {claim.statement} "
+                    f"(claim cites {', '.join(claim.evidence_ids)}; "
+                    f"opposing: {opposing})"
+                )
+                continue
             cited_sources = sorted(
                 {
                     evidence_by_id[eid].source_id
@@ -289,8 +328,11 @@ class DeepResearchAgent:
                     if eid in evidence_by_id
                 }
             )
+            prefix = "" if claim.status is not ClaimStatus.PARTIALLY_SUPPORTED else "(partial) "
             citations = " ".join(f"[{sid}]" for sid in cited_sources)
-            lines.append(f"- {claim.statement} {citations}".rstrip())
+            lines.append(f"- {prefix}{claim.statement} {citations}".rstrip())
+        if disagreements:
+            lines += ["", "### Sources disagree", *disagreements]
         lines.append("")
         lines.append(self._sources_section(sources))
         markdown = "\n".join(lines)
@@ -317,12 +359,15 @@ class DeepResearchAgent:
         trace.queries = queries
 
         sources = self.collect_sources(queries, trace)
-        passages = self.build_passages(sources)
+        _current_query = {"value": queries[0] if queries else ""}
+        passages = self.build_passages(sources, query=_current_query["value"])
         trace.passages_before_dedupe = len(passages)
         passages = dedupe_passages(passages)
         trace.passages_after_dedupe = len(passages)
 
-        evidence = self.extract_evidence(question, passages, trace)
+        evidence = self.extract_evidence(
+            question, passages, trace, query=_current_query["value"]
+        )
         claims = self.synthesize_claims(question, evidence, trace)
         sufficient = bool(claims) and bool(evidence)
 
@@ -347,6 +392,15 @@ class DeepResearchAgent:
         )
         report.trace = trace  # type: ignore[attr-defined]
         return report
+
+
+_STATUS_NAMES = {status.value for status in ClaimStatus} - {"unsupported"}
+
+
+def _safe_status(raw: str) -> ClaimStatus | None:
+    if raw in _STATUS_NAMES:
+        return ClaimStatus(raw)
+    return None
 
 
 def _extract_json_array(text: str) -> str:

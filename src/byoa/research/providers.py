@@ -104,3 +104,74 @@ __all__ = [
     "SearchProvider",
     "SearchResult",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Live fetching with SSRF guards. Opt-in teaching code: never used by tests.
+# ---------------------------------------------------------------------------
+
+import ipaddress  # noqa: E402
+import socket  # noqa: E402
+import urllib.parse  # noqa: E402
+
+
+class FetchDenied(Exception):
+    """A URL was refused by the safety policy before any network I/O."""
+
+
+class SafeHttpFetcher:
+    """HTTP(S)-only fetcher that refuses loopback/private/link-local hosts.
+
+    Threat model (Chapter 08/16): a malicious search result can point at
+    http://169.254.169.254/latest/meta-data (cloud metadata), localhost admin
+    ports, or file:// URLs. The guard resolves DNS BEFORE connecting and
+    rejects private ranges — closing the classic SSRF path.
+
+    Honest boundary: DNS-rebinding and redirects require per-request
+    re-validation in production; this baseline documents the mechanism.
+    """
+
+    MAX_BYTES = 200_000
+
+    def __init__(self, *, timeout_s: float = 10.0, allowed_hosts: tuple[str, ...] = ()) -> None:
+        self.timeout_s = timeout_s
+        self.allowed_hosts = allowed_hosts
+
+    def _assert_safe(self, url: str) -> None:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            raise FetchDenied(f"scheme {parsed.scheme!r} not allowed")
+        host = parsed.hostname or ""
+        if not host:
+            raise FetchDenied("URL has no host")
+        if host in self.allowed_hosts:
+            return
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except socket.gaierror as exc:
+            raise FetchDenied(f"cannot resolve {host!r}") from exc
+        for info in infos:
+            address = ipaddress.ip_address(info[4][0])
+            if (
+                address.is_loopback
+                or address.is_private
+                or address.is_link_local
+                or address.is_reserved
+                or address.is_multicast
+            ):
+                raise FetchDenied(f"{host} resolves to non-public {address}")
+
+    def fetch(self, url: str) -> tuple[str, str] | None:
+        self._assert_safe(url)
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "byoa-research/0.1"},
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
+            raw = response.read(self.MAX_BYTES + 1)
+            if len(raw) > self.MAX_BYTES:
+                raw = raw[: self.MAX_BYTES]
+            return url, raw.decode("utf-8", errors="replace")
+
+
+__all__ = ["FetchDenied", "SafeHttpFetcher"]

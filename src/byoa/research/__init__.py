@@ -2,6 +2,7 @@
 
 from .models import (
     Claim,
+    ClaimStatus,
     Evidence,
     ReportValidationError,
     ResearchReport,
@@ -25,6 +26,7 @@ from .providers import (
 __all__ = [
     "FIXTURE_DOCUMENTS",
     "Claim",
+    "ClaimStatus",
     "DeepResearchAgent",
     "Evidence",
     "Fetcher",
