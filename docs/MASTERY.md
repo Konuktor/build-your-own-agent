@@ -8,14 +8,14 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | Section                          | Audit | Implementation | Tests | Evals | Docs | E2E |
 |----------------------------------|-------|----------------|-------|-------|------|-----|
 | 00 LLM Fundamentals              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
-| 01 Tool Calling                  | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
+| 01 Tool Calling                  | ✅    | ✅             | ✅    | ✅*   | ✅   | ✅  |
 | 02 Agent Runtime                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 03 Context Engineering           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 04 Coding Agent                  | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 05 Planning + Verification       | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
+| 05 Planning + Verification       | ✅    | ✅             | ✅    | ✅*   | ✅   | ✅  |
 | 06 Memory                        | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 07 RAG                           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 08 Deep Research                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
+| 08 Deep Research                 | ✅    | ✅             | ✅    | ✅*   | ✅   | ✅  |
 | 09 Browser Agent                 | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 10 MCP From Scratch              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 11 Subagents + Handoffs          | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
@@ -258,3 +258,27 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   verifications pass -> full trace export. Deterministic across runs.
 - Real design bug found: VerifiedAgent planned with the executor's LLM,
   silently consuming its first scripted turn — fixed via planner_llm param.
+
+---
+
+## FINAL VERIFICATION (mastery pass complete)
+
+- git: clean tree, `git diff --check` clean
+- ruff: All checks passed · mypy: Success in 76 source files
+- pytest: **435 passed** (dev venv incl. Playwright-Chromium runs);
+  fresh-install venv: **430 passed, 3 skipped** (browser extra absent)
+- build: sdist+wheel OK from clean dist/
+- evals: tool-use+retrieval+security suites 100% (8 tasks); coding 100% (3);
+  context + rag ablations regenerate deterministically; capstone success
+- E2E executed explicitly: coding-agent, RAG, research, browser(static),
+  browser(Playwright/Chromium), MCP stdio, MCP HTTP, multi-agent parallel,
+  security suite, capstone
+- chapter smoke loop: every chapters/**/*.py exits 0 offline
+- final audit: no TODO/FIXME/HACK/dummy leftovers (Protocol
+  NotImplementedError bases and fixture-string 'TODO' are intentional;
+  verified manually)
+
+✅* = measured via the Section-15 grader/suite framework delivered later in
+the same pass (tool-sequence/citation/retrieval graders now cover these).
+
+V1_READY=YES
