@@ -16,7 +16,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 06 Memory                        | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 07 RAG                           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 08 Deep Research                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
-| 09 Browser Agent                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 09 Browser Agent                 | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 10 MCP From Scratch              | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 11 Subagents + Handoffs          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 12 Parallel Agents               | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -135,3 +135,12 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 - Evals: fixture matrix (easy/conflict/duplicate/missing/malicious/fabricated)
   in test_research_deep.py. Live search adapters remain future work.
 - Gate: pytest(300)/ruff/mypy green; chapter scripts pass.
+
+### S09 Browser — PASS
+- Added: PageState.epoch + StaleElementError (explicit stale-ref detection in
+  both drivers); back/wait/extract/navigate actions; ACTION_RISK classes
+  (read_only vs state_changing) feeding Section 13 gates; similar-buttons and
+  JS-dynamic fixtures; PlaywrightDriver protocol parity (epoch checks,
+  extract/back/wait) verified on real Chromium.
+- Gate: pytest(316)/ruff/mypy green incl. browser suite (34 tests, dynamic
+  tests run where Chromium installed, skip cleanly otherwise).
