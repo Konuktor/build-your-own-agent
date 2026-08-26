@@ -20,7 +20,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 10 MCP From Scratch              | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 11 Subagents + Handoffs          | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 12 Parallel Agents               | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
-| 13 Permissions / HITL            | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
+| 13 Permissions / HITL            | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 14 Tracing + Observability       | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 15 Evaluation Framework          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 16 Agent Security                | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -165,3 +165,13 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   zero-arg callable items (barrier-proven concurrency tests).
 - Docs: docs/architecture/subagents.md.
 - Gate: pytest(362)/ruff/mypy green.
+
+### S13 Permissions — PASS
+- Added: src/byoa/security/permissions.py — Rule-based policy (kind/risk
+  wildcards), Decision vocabulary (allowed/denied + allow_once non-sticky),
+  Approver protocol (cli_approver reference + test doubles), PermissionGate
+  with audit log, GatedToolRegistry turning denials into
+  permission_denied observations; annotation-driven risk levels; browser
+  ACTION_RISK vocabulary shared.
+- Docs note: full chapter prose lands in the docs rewrite pass (⚠️).
+- Gate: pytest(371)/ruff/mypy green.
