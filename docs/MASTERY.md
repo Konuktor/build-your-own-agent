@@ -15,7 +15,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 05 Planning + Verification       | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 06 Memory                        | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
 | 07 RAG                           | ✅    | ✅             | ✅    | ✅    | ✅   | ✅  |
-| 08 Deep Research                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 08 Deep Research                 | ✅    | ✅             | ✅    | ⚠️    | ✅   | ✅  |
 | 09 Browser Agent                 | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
 | 10 MCP From Scratch              | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 11 Subagents + Handoffs          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
@@ -123,3 +123,15 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   loses vocabulary-mismatch query (.583) — documented.
 - E2E: chapters/07 final.py full pipeline + step_05 failure gallery +
   scripts/run_rag_eval.py executed.
+
+### S08 Deep Research — PASS
+- Added: Source.retrieved_at + content hash; Evidence.query provenance;
+  ClaimStatus enum (supported/partially_supported/contradicted; 'unsupported'
+  never accepted from model) with fallback on invalid labels; Disagreements
+  report section; SafeHttpFetcher with DNS-resolved SSRF guards (loopback/
+  private/link-local/scheme), mocked-getaddrinfo tests.
+- Real bug found: '### Sources disagree' contained substring '## Sources',
+  truncating citation validation — fixed anchor to newline-delimited heading.
+- Evals: fixture matrix (easy/conflict/duplicate/missing/malicious/fabricated)
+  in test_research_deep.py. Live search adapters remain future work.
+- Gate: pytest(300)/ruff/mypy green; chapter scripts pass.
