@@ -1,0 +1,29 @@
+==============================================================
+GOLDEN DEMO — coding agent repairs a buggy calculator
+(scripted model, zero network, zero API keys)
+==============================================================
+[plan] inspect calculator implementation; fix divide() and add zero-guard; run tests until green
+[search] grep 'def divide'
+[read]  calc.py
+[edit]  calc.py
+[test]  pytest
+[verify] PASS (exit 0)
+[edit]  calc.py
+[test]  pytest
+[verify] PASS (exit 0)
+
+Task completed in 8 steps.
+--------------------------------------------------------------
+final calc.py:
+"""Tiny calculator used by the demo project."""
+
+
+def add(a: float, b: float) -> float:
+    return a + b
+
+
+def divide(a: float, b: float) -> float:
+    if b == 0:
+        raise ValueError("division by zero")
+    return a / b
+
