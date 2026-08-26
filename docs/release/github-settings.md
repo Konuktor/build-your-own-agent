@@ -41,4 +41,4 @@ values for the public launch:
 
 ## Social preview
 
-Upload a 1280×640 image per `docs/release/social-preview.md`.
+Upload a 1280×640 image per `docs/launch/SOCIAL_PREVIEW_SPEC.md`.

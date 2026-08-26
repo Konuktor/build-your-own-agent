@@ -63,6 +63,6 @@ Remote/GitHub-side items stay unchecked until the maintainer performs them.
 - [ ] push branch / open PR / merge after review
 - [ ] GitHub settings per docs/release/github-settings.md (description,
       topics, branch protection, code-security features)
-- [ ] upload social preview image (spec: docs/release/social-preview.md)
+- [ ] upload social preview image (spec: docs/launch/SOCIAL_PREVIEW_SPEC.md)
 - [ ] tag `v1.0.0` + GitHub Release with docs/release/v1.0.0.md body
 - [ ] publish announcement threads/posts (optional)
