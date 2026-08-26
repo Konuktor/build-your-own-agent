@@ -22,7 +22,7 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
 | 12 Parallel Agents               | ✅    | ✅             | ✅    | n/a   | ✅   | ✅  |
 | 13 Permissions / HITL            | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
 | 14 Tracing + Observability       | ✅    | ✅             | ✅    | n/a   | ⚠️   | ✅  |
-| 15 Evaluation Framework          | ⬜    | ⬜             | ⬜    | ⬜    | ⬜   | ⬜  |
+| 15 Evaluation Framework          | ✅    | ✅             | ✅    | ✅    | ⚠️   | ✅  |
 | 16 Agent Security                | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 17 Sandboxing                    | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
 | 18 Cost/Latency/Caching/Budgets  | ⬜    | ⬜             | ⬜    | n/a   | ⬜   | ⬜  |
@@ -184,3 +184,15 @@ failure demos → evals (where measurable) → docs → E2E run → gate command
   JSON export/import; byoa-trace CLI (show tree + summary).
 - Docs note: observability prose lands in docs rewrite pass (⚠️).
 - Gate: pytest(380)/ruff/mypy green.
+
+### S15 Evaluation Framework — PASS
+- Added: graders.py (ExactMatch, Contains, RegexMatch, NumericClose,
+  StructuredOutput, ToolSequence subsequence matcher, NoToolErrors,
+  CitationValidity, FileState, Custom) with TaskSpec.graders integration
+  (all-must-pass; legacy check still supported); suites.py registry
+  (tool-use/coding/retrieval/security) wired into run_evals.py --suite;
+  custom_runner escape hatch for pipeline-managed tasks;
+  scripts/compare_evals.py regression gate (exit 1 on regressions, verified
+  with simulated regression).
+- Docs note: eval taxonomy prose lands in docs rewrite pass.
+- Gate: pytest(396)/ruff/mypy green.

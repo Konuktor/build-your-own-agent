@@ -8,9 +8,10 @@ Python. Metrics: task success, turns used, tool errors.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from byoa.agent import AgentLoop, AgentResult
 from byoa.llm import FakeLLM, ScriptItem
@@ -19,14 +20,23 @@ from byoa.tools import ToolRegistry
 
 @dataclass
 class TaskSpec:
-    """One deterministic scenario."""
+    """One deterministic scenario.
+
+    Verification: either a legacy ``check`` callable OR (preferred) a list of
+    :class:`~byoa.evals.graders.Grader` objects. When graders are present they
+    run against a GradeContext and all must pass.
+    """
 
     name: str
     prompt: str
     script: list[ScriptItem]
     setup: Callable[[Path], None] = lambda root: None
     tools: Callable[[Path], ToolRegistry] = lambda root: ToolRegistry()
-    check: Callable[[Path, AgentResult], bool] = lambda root, result: False
+    check: Callable[[Path, AgentResult], bool] | None = None
+    graders: Sequence[Any] = ()
+    # Duck-typed escape hatch for tasks that manage their own execution
+    # (e.g. RAG pipelines): returns a ready-made TaskResult.
+    custom_runner: Callable[[], TaskResult] | None = None
     system_prompt: str = "You are a helpful agent."
     max_turns: int = 10
 
@@ -65,6 +75,8 @@ class EvalReport:
 
 def run_task(spec: TaskSpec) -> TaskResult:
     """Execute one task against a fresh temporary workspace."""
+    if spec.custom_runner is not None:
+        return spec.custom_runner()
     with tempfile.TemporaryDirectory(prefix="byoa-eval-") as tmp:
         workspace = Path(tmp)
         spec.setup(workspace)
@@ -79,8 +91,24 @@ def run_task(spec: TaskSpec) -> TaskResult:
         )
         result = agent.run(spec.prompt)
         try:
-            ok = bool(spec.check(workspace, result))
-            detail = ""
+            if getattr(spec, "graders", None):
+                from byoa.evals.graders import GradeContext, run_graders
+
+                context = GradeContext(
+                    output=result.output,
+                    messages=result.messages,
+                    trace=result.trace,
+                    workspace=workspace,
+                )
+                results = run_graders(spec.graders, context)
+                ok = all(r.passed for r in results)
+                detail = "; ".join(
+                    f"{r.name}: {r.detail}" for r in results if not r.passed
+                )
+            else:
+                assert spec.check is not None
+                ok = bool(spec.check(workspace, result))
+                detail = ""
         except Exception as exc:  # noqa: BLE001 - checker bugs must not crash reports
             ok, detail = False, f"checker raised {type(exc).__name__}: {exc}"
 
