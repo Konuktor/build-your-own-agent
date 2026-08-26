@@ -32,6 +32,7 @@ StopReason = Literal[
     "error_budget",
     "repetition_detected",
     "cancelled",
+    "budget_exceeded",
 ]
 
 
@@ -64,8 +65,10 @@ class AgentLoop:
         should_cancel: CancelCheck | None = None,
         clock: Callable[[], float] | None = None,
         tracer: Any | None = None,
+        budget_tracker: Any | None = None,
     ) -> None:
         self.tracer = tracer
+        self.budget_tracker = budget_tracker
         self.llm = llm
         self.tools = tools
         self.system_message = system(system_prompt)
@@ -97,7 +100,23 @@ class AgentLoop:
         schemas = self.tools.schemas()
 
         for turn in range(1, limits.max_turns + 1):
-            cancel_reason = self._pre_turn_checks(budget)
+            if self.budget_tracker is not None:
+                self.budget_tracker.record_turn()
+                violation = self.budget_tracker.violation()
+                if violation is not None and agent_span is not None:
+                    pass
+                cancel_reason = (
+                    "budget_exceeded" if violation is not None else None
+                )
+                if cancel_reason is not None and tracer_run is not None and agent_span is not None:
+                    agent_span.set_attribute("stop_reason", cancel_reason)
+                    agent_span.set_attribute("budget_axis", violation.axis)
+                    agent_span.end()
+                    tracer_run.pop_open(agent_span)
+            else:
+                cancel_reason = None
+            if cancel_reason is None:
+                cancel_reason = self._pre_turn_checks(budget)
             if cancel_reason is not None and tracer_run is not None and agent_span is not None:
                 agent_span.set_attribute("stop_reason", cancel_reason)
                 agent_span.end()
@@ -111,7 +130,6 @@ class AgentLoop:
             trace.add("llm_request", turn, message_count=len(request_messages))
             if self.on_event:
                 self.on_event(trace.events[-1])
-
             model_span = (
                 tracer_run.start(f"model:{type(self.llm).__name__}", kind="model",
                                  turn=turn) if tracer_run else None
@@ -133,6 +151,8 @@ class AgentLoop:
                     agent_span.end()
                     tracer_run.pop_open(agent_span)
                 raise
+            if self.budget_tracker is not None:
+                self.budget_tracker.record_model_call(getattr(response, "usage", None))
             if model_span is not None:
                 usage = getattr(response, "usage", None)
                 if usage is not None:
