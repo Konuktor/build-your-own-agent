@@ -38,7 +38,7 @@ class Workspace:
         self,
         root: Path,
         *,
-        protected_files: tuple[str, ...] = (".env",),
+        protected_files: tuple[str, ...] = (".env", ".env.*"),
         max_read_chars: int = DEFAULT_MAX_READ_CHARS,
         max_edit_chars: int = DEFAULT_MAX_EDIT_CHARS,
     ) -> None:
@@ -62,11 +62,17 @@ class Workspace:
                 f"path {user_path!r} escapes the workspace root {self.root}. "
                 "All paths must stay inside the workspace."
             )
-        rel_parts = set(resolved.relative_to(self.root).parts)
-        for protected in self.protected_files:
-            if protected in rel_parts or any(part == protected for part in resolved.parts):
-                raise ToolError(f"access to {protected!r} is denied by policy")
+        for part in resolved.relative_to(self.root).parts:
+            if self.is_protected_name(part):
+                raise ToolError(
+                    f"access to {part!r} is denied by policy"
+                )
         return resolved
+
+    def is_protected_name(self, name: str) -> bool:
+        import fnmatch
+
+        return any(fnmatch.fnmatch(name, pattern) for pattern in self.protected_files)
 
 
 def _read_text_exact(path: Path) -> str:
@@ -275,6 +281,8 @@ def grep_search_tool(workspace: Workspace) -> Tool:
             if glob_suffix and not rel.replace("\\", "/").endswith(glob_suffix.lstrip("*")):
                 continue
             if not full.is_file():
+                continue
+            if any(workspace.is_protected_name(part) for part in Path(rel).parts):
                 continue
             try:
                 text = full.read_text(encoding="utf-8")

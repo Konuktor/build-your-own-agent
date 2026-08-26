@@ -100,5 +100,11 @@ class CodingAgent:
     def run(self, task: str) -> AgentResult:
         return self.loop.run(task)
 
+    def registry_for_tests(self) -> ToolRegistry:
+        """Expose the underlying registry so tests can swap a gated one in."""
+        registry = ToolRegistry()
+        registry._tools = dict(self.registry._tools)  # noqa: SLF001 - test seam
+        return registry
+
 
 __all__ = ["CodingAgent", "CodingAgentConfig"]
