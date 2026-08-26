@@ -299,6 +299,7 @@ class VerifiedAgent:
         self_check_questions: tuple[str, ...] = (),
         require_diff: bool = True,
         max_repair_rounds: int = 2,
+        planner_llm: LLM | None = None,
     ) -> None:
         if not (command_verifiers or file_verifiers or structured_verifiers
                 or custom_verifiers or require_diff):
@@ -315,9 +316,13 @@ class VerifiedAgent:
         self.self_check_questions = self_check_questions
         self.require_diff = require_diff
         self.max_repair_rounds = max_repair_rounds
+        self.planner_llm = planner_llm
+        # Planning may use a dedicated (cheaper/deterministic) model instead of
+        # the executor's model.
+        self.planner_llm = planner_llm
 
     def run(self, task: str) -> VerifiedRunReport:
-        llm = self.agent.llm
+        llm = self.planner_llm or self.agent.llm
         try:
             plan = make_plan(llm, task)
         except PlanParseError:

@@ -268,6 +268,12 @@ class AgentLoop:
                 tool_span.set_attribute("kind", outcome.kind)
                 if not outcome.ok:
                     tool_span.set_status("error")
+                elif call.name == "run_command" and outcome.output.startswith(
+                    "exit_code="
+                ) and not outcome.output.startswith("exit_code=0"):
+                    # Non-zero shell exits are observable failures even though
+                    # they arrive as ordinary observations.
+                    tool_span.set_status("error")
                 tool_span.end()
                 tracer.pop_open(tool_span)
                 results.append(outcome)
